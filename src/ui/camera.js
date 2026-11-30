@@ -17,6 +17,29 @@ import { updateControlsHelpForCameraMode } from './controls_help.js';
 import { updateRosterHUD } from './hud_top_roster.js';
 import { mobileInput } from './mobile_aim.js';
 
+const tpsCamState = {
+  initialized: false,
+  x: 0,
+  y: 0,
+  z: 0,
+  yaw: 0,
+  pitch: 0.38
+};
+
+const aerialCamState = {
+  initialized: false,
+  x: 0,
+  y: 0,
+  z: 0,
+  zoom: 1.0,
+  panVx: 0,
+  panVz: 0
+};
+
+function expLerpFactor(speed, dt) {
+  return 1 - Math.exp(-speed * Math.max(0, dt || 0));
+}
+
 export function recenterMobaCamera(instant = false) {
   const controlled = getPlayer(state.myTeam, state.controlledRole) || players[0];
   if (!controlled) return;
@@ -24,10 +47,17 @@ export function recenterMobaCamera(instant = false) {
   state.mobaCamY = controlled.pos.y || 0;
   state.mobaCamZ = controlled.pos.z;
   state.mobaCamInitialized = true;
+  aerialCamState.panVx = 0;
+  aerialCamState.panVz = 0;
   if (instant && state.cameraMode === 'aerial' && camera) {
     const zoom = state.aerialZoom || 1.0;
     const height = 46 * zoom;
     const backZ = 21 * zoom;
+    aerialCamState.x = state.mobaCamX;
+    aerialCamState.y = state.mobaCamY;
+    aerialCamState.z = state.mobaCamZ;
+    aerialCamState.zoom = zoom;
+    aerialCamState.initialized = true;
     camera.position.set(state.mobaCamX, state.mobaCamY + height, state.mobaCamZ + backZ);
     camera.lookAt(state.mobaCamX, state.mobaCamY + 1.0, state.mobaCamZ);
     camera.updateMatrixWorld();
@@ -71,6 +101,7 @@ function applyTpsCameraMode(silent) {
   if (uiState.mobaMoveMarker) uiState.mobaMoveMarker.visible = false;
   const p = getPlayer(state.myTeam, state.controlledRole);
   if (p) state.camYaw = p.facingAngle + Math.PI;
+  tpsCamState.initialized = false;
   if (!isMenuOpen()) lockPointerIfPlaying();
   if (!silent) showToast('🎥 Mode <strong>3e Personne (TPS)</strong> activé !', 1800);
 }
@@ -132,21 +163,47 @@ function updateTpsCamera(controlled, mobCamCurveX, mobCamCurveY, dt) {
     state.camYaw -= mobCamCurveX * 3.0 * sens * dt;
     state.camPitch = Math.max(0.12, Math.min(1.15, state.camPitch - mobCamCurveY * 1.8 * sens * dt));
   }
+  const targetX = controlled.pos.x;
+  const targetY = controlled.pos.y || 0;
+  const targetZ = controlled.pos.z;
+  const jumpDist = Math.hypot(targetX - tpsCamState.x, targetZ - tpsCamState.z);
+  if (!tpsCamState.initialized || jumpDist > 12) {
+    tpsCamState.x = targetX;
+    tpsCamState.y = targetY;
+    tpsCamState.z = targetZ;
+    tpsCamState.yaw = state.camYaw;
+    tpsCamState.pitch = state.camPitch;
+    tpsCamState.initialized = true;
+  } else {
+    const posAlphaXZ = expLerpFactor(16, dt);
+    const posAlphaY = expLerpFactor(11, dt);
+    const rotAlpha = expLerpFactor(28, dt);
+    tpsCamState.x += (targetX - tpsCamState.x) * posAlphaXZ;
+    tpsCamState.y += (targetY - tpsCamState.y) * posAlphaY;
+    tpsCamState.z += (targetZ - tpsCamState.z) * posAlphaXZ;
+    const dYaw = Math.atan2(
+      Math.sin(state.camYaw - tpsCamState.yaw),
+      Math.cos(state.camYaw - tpsCamState.yaw)
+    );
+    tpsCamState.yaw += dYaw * rotAlpha;
+    tpsCamState.pitch += (state.camPitch - tpsCamState.pitch) * rotAlpha;
+  }
+
   const dist = 8.0;
-  const baseY = controlled.pos.y || 0;
+  const baseY = tpsCamState.y;
   const pivotY = baseY + 1.45;
   const lookY = baseY + 2.45;
-  const horizDist = Math.cos(state.camPitch) * dist;
-  const vertOffset = Math.sin(state.camPitch) * dist;
-  const sinY = Math.sin(state.camYaw);
-  const cosY = Math.cos(state.camYaw);
+  const horizDist = Math.cos(tpsCamState.pitch) * dist;
+  const vertOffset = Math.sin(tpsCamState.pitch) * dist;
+  const sinY = Math.sin(tpsCamState.yaw);
+  const cosY = Math.cos(tpsCamState.yaw);
 
   camera.position.set(
-    controlled.pos.x + sinY * horizDist,
+    tpsCamState.x + sinY * horizDist,
     pivotY + vertOffset,
-    controlled.pos.z + cosY * horizDist
+    tpsCamState.z + cosY * horizDist
   );
-  uiState.tmpCamLook.set(controlled.pos.x, lookY, controlled.pos.z);
+  uiState.tmpCamLook.set(tpsCamState.x, lookY, tpsCamState.z);
   camera.lookAt(uiState.tmpCamLook);
   camera.updateMatrixWorld();
 }
@@ -176,19 +233,41 @@ function panAerialCamera(controlled, mobCamCurveX, mobCamCurveY, zoom, dt) {
   if (isControlDown('camPanDown')) panZ += 1;
 
   const panLen = Math.hypot(panX, panZ);
-  if (panLen > 0.001) {
-    if (panLen > 1) {
-      panX /= panLen;
-      panZ /= panLen;
-    }
-    const camSpeed = 62 * zoom * (state.mobaCamSpeed || 1.0);
-    state.mobaCamX += panX * camSpeed * dt;
-    state.mobaCamZ += panZ * camSpeed * dt;
+  const hasPanInput = panLen > 0.001;
+  if (hasPanInput && panLen > 1) {
+    panX /= panLen;
+    panZ /= panLen;
   }
+  const camSpeed = 62 * zoom * (state.mobaCamSpeed || 1.0);
+  const targetVx = hasPanInput ? panX * camSpeed : 0;
+  const targetVz = hasPanInput ? panZ * camSpeed : 0;
+  const velAlpha = expLerpFactor(hasPanInput ? 20 : 12, dt);
+  aerialCamState.panVx += (targetVx - aerialCamState.panVx) * velAlpha;
+  aerialCamState.panVz += (targetVz - aerialCamState.panVz) * velAlpha;
+  if (Math.hypot(aerialCamState.panVx, aerialCamState.panVz) > 0.02) {
+    state.mobaCamX += aerialCamState.panVx * dt;
+    state.mobaCamZ += aerialCamState.panVz * dt;
+  } else {
+    aerialCamState.panVx = 0;
+    aerialCamState.panVz = 0;
+  }
+
   const halfW = FIELD.width / 2;
   const halfD = FIELD.depth / 2;
-  state.mobaCamX = Math.max(-halfW, Math.min(halfW, state.mobaCamX));
-  state.mobaCamZ = Math.max(-halfD, Math.min(halfD, state.mobaCamZ));
+  if (state.mobaCamX < -halfW) {
+    state.mobaCamX = -halfW;
+    aerialCamState.panVx = 0;
+  } else if (state.mobaCamX > halfW) {
+    state.mobaCamX = halfW;
+    aerialCamState.panVx = 0;
+  }
+  if (state.mobaCamZ < -halfD) {
+    state.mobaCamZ = -halfD;
+    aerialCamState.panVz = 0;
+  } else if (state.mobaCamZ > halfD) {
+    state.mobaCamZ = halfD;
+    aerialCamState.panVz = 0;
+  }
   const distToControlled = Math.hypot(state.mobaCamX - controlled.pos.x, state.mobaCamZ - controlled.pos.z);
   const targetCamY = distToControlled < 4.0 ? controlled.pos.y || 0 : getTerrainY(state.mobaCamX, state.mobaCamZ);
   state.mobaCamY = THREE.MathUtils.lerp(state.mobaCamY || 0, targetCamY, Math.min(1, 8 * dt));
@@ -207,21 +286,44 @@ function updateAerialCamera(controlled, mobCamCurveX, mobCamCurveY, menuOpen, dt
     (state.mobaCamLocked && !uiState.minimapDragging) ||
     (isControlDown('recenterCam') && !blockRecenterForPass);
   if (!menuOpen && shouldLockOnPlayer) {
+    aerialCamState.panVx = 0;
+    aerialCamState.panVz = 0;
     state.mobaCamX = controlled.pos.x;
     state.mobaCamY = controlled.pos.y || 0;
     state.mobaCamZ = controlled.pos.z;
   } else if (!menuOpen) {
     panAerialCamera(controlled, mobCamCurveX, mobCamCurveY, zoom, dt);
+  } else {
+    aerialCamState.panVx = 0;
+    aerialCamState.panVz = 0;
   }
 
-  const baseY = state.mobaCamY || 0;
-  camera.position.set(state.mobaCamX, baseY + 46 * zoom, state.mobaCamZ + 21 * zoom);
-  uiState.tmpCamLook.set(state.mobaCamX, baseY + 1.0, state.mobaCamZ);
+  const targetCamY = state.mobaCamY || 0;
+  const aerialJumpDist = Math.hypot(state.mobaCamX - aerialCamState.x, state.mobaCamZ - aerialCamState.z);
+  if (!aerialCamState.initialized || aerialJumpDist > 45) {
+    aerialCamState.x = state.mobaCamX;
+    aerialCamState.y = targetCamY;
+    aerialCamState.z = state.mobaCamZ;
+    aerialCamState.zoom = zoom;
+    aerialCamState.initialized = true;
+  } else {
+    const posAlpha = expLerpFactor(18, dt);
+    const zoomAlpha = expLerpFactor(14, dt);
+    aerialCamState.x += (state.mobaCamX - aerialCamState.x) * posAlpha;
+    aerialCamState.y += (targetCamY - aerialCamState.y) * posAlpha;
+    aerialCamState.z += (state.mobaCamZ - aerialCamState.z) * posAlpha;
+    aerialCamState.zoom += (zoom - aerialCamState.zoom) * zoomAlpha;
+  }
+
+  const baseY = aerialCamState.y;
+  const smoothZoom = aerialCamState.zoom;
+  camera.position.set(aerialCamState.x, baseY + 46 * smoothZoom, aerialCamState.z + 21 * smoothZoom);
+  uiState.tmpCamLook.set(aerialCamState.x, baseY + 1.0, aerialCamState.z);
   camera.lookAt(uiState.tmpCamLook);
   camera.updateMatrixWorld();
-  occTargetPos.x = state.mobaCamX;
+  occTargetPos.x = aerialCamState.x;
   occTargetPos.y = baseY + 1.45;
-  occTargetPos.z = state.mobaCamZ;
+  occTargetPos.z = aerialCamState.z;
 
   if (
     !menuOpen &&
