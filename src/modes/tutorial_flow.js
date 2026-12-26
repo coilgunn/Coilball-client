@@ -17,6 +17,9 @@ import {
   syncPlayerPowerVisuals
 } from '../render3d.js';
 import {
+  TUTORIAL_RECON_STREAM,
+  isTutorialReconStreamActive,
+  distSqPointToSegment2D,
   getTerrainY,
   updateTeamVisionState
 } from '../world.js';
@@ -134,6 +137,9 @@ export function completeTutorialToPractice(withCongrats = true) {
   modesState.pendingTutorialIntro = false;
   setTutorialShopGuideStep(0);
   if (modesState.tutorialBeaconGroup) modesState.tutorialBeaconGroup.visible = false;
+  if (modesState.tutorialStreamGroup) modesState.tutorialStreamGroup.visible = false;
+  state.tutorialRule1Hint = null;
+  ctx.api.markNavDynamicDirty?.();
 
   hideElementsById([
     'tutorial-sequence-hud',
@@ -376,6 +382,23 @@ export function updateTutorialSequence(_dt) {
     const anyBack = players.some((p) => !p.tutorialHidden && p.team === 'enemy' && (p.backRevealed || p.currentlySeeingBack));
     if (anyBack) {
       markTutorialCheck('backSeen');
+    } else if (isTutorialReconStreamActive()) {
+      const me = getPlayer('ally', state.controlledRole);
+      const nowMs = performance.now();
+      if (me && me.pos.x < 15.5 && nowMs - (modesState.lastStreamHintMs || 0) > 4500) {
+        const hitDistSq = Math.pow(TUTORIAL_RECON_STREAM.radius + 1.15, 2);
+        const nearStream = TUTORIAL_RECON_STREAM.segments.some(
+          (seg) => distSqPointToSegment2D(me.pos.x, me.pos.z, seg.ax, seg.az, seg.bx, seg.bz) < hitDistSq
+        );
+        if (nearStream) {
+          modesState.lastStreamHintMs = nowMs;
+          showToast(
+            '🌊 <strong>Ruisseau !</strong> Impossible d’attaquer de face sans connaître sa couleur : <strong>contournez le ruisseau</strong> pour passer <strong>derrière Adv D</strong> et voir son dos (?) !',
+            4500,
+            true
+          );
+        }
+      }
     }
   }
 }

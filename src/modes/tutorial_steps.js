@@ -3,7 +3,8 @@ import {
   TUTORIAL_STEPS,
   FIELD,
   state,
-  setSafeHtml
+  setSafeHtml,
+  ctx
 } from '../state.js';
 import {
   balls,
@@ -76,11 +77,15 @@ function setupStepPass(allyC) {
 function setupStepRule1(allyG, allyC, allyD, enemyC) {
   placePlayerAt(allyG, -16, 0, FIELD.laneTopZ, Math.PI / 2);
   placePlayerAt(enemyC, -4, 0, FIELD.laneTopZ, -Math.PI / 2);
+  if (enemyC) {
+    enemyC.backRevealed = true;
+    if (enemyC.revealedTo) enemyC.revealedTo.ally = true;
+  }
   placePlayerAt(allyC, -22, 0, FIELD.laneTopZ + 12, Math.atan2(-4 - (-22), FIELD.laneTopZ - (FIELD.laneTopZ + 12)));
   placePlayerAt(allyD, -22, 0, FIELD.laneTopZ - 8, Math.atan2(-4 - (-22), FIELD.laneTopZ - (FIELD.laneTopZ - 8)));
   focusTutorialRoleG(
-    '❓ <strong>Étape 5/8 :</strong> Voyez ce qui se passe si vous touchez quelqu’un de la <strong>même couleur</strong> : allez toucher <strong>Adv C (🔥)</strong> !',
-    4800
+    '⚡ <strong>Étape 5/8 — Règle 1 :</strong> Même couleur (<strong>🔥 = 🔥</strong>) = blocage face à face ! Allez toucher <strong>🔥 Adv C</strong> avec <strong>🔥 Gauche (G)</strong> pour voir !',
+    5200
   );
 }
 
@@ -159,8 +164,8 @@ function configureTutorialStepScenario(step, actors) {
     state.allyPE = 0;
     placePlayerAt(enemyD, 12, 0, FIELD.laneTopZ, -Math.PI / 2);
     focusTutorialRoleG(
-      '🔺 <strong>Étape 4/8 — Interception :</strong> Passez derrière <strong>Adv D</strong> pour voir son dos (?). Comme <strong>🔥 Feu gagne contre 🌿 Feuille</strong>, il suffit ensuite de la <strong>toucher</strong> (+1 🪙 PO) !',
-      4600
+      '🌊🔺 <strong>Étape 4/8 — Recon puis Interception :</strong> Le ruisseau empêche de foncer de face ! Contournez-le pour passer <strong>derrière Adv D</strong>, voir son dos (?), puis touchez-la (🔥 bat 🌿 → +🪙 PO) !',
+      5200
     );
   } else if (step === TUTORIAL_STEPS.RULE1) {
     setupStepRule1(allyG, allyC, allyD, enemyC);
@@ -188,8 +193,11 @@ export function enterTutorialStep(stepNum) {
   state.tutorialStep = step;
   state.tutorialChecklist = {};
   state.tutorialAwaitingConfirm = false;
+  state.tutorialRule1Hint = null;
+  modesState.lastStreamHintMs = 0;
   state.ultPreviewActive = false;
   hideUltimatePreview();
+  ctx.api.markNavDynamicDirty?.();
 
   const r1Alert = document.getElementById('rule1-alert');
   if (r1Alert) r1Alert.classList.add('hidden');

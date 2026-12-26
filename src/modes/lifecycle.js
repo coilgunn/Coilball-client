@@ -39,6 +39,7 @@ import {
 import { renderPrepColorPickers, renderShopItems } from './shop_ui.js';
 import {
   dismissTutorialIntro,
+  updateTutorialBeaconTarget,
   updateTutorialSequenceHUD
 } from './tutorial_hud.js';
 import {
@@ -53,6 +54,7 @@ export function initModes() {
   ctx.api.completeTutorialToPractice = completeTutorialToPractice;
   ctx.api.advanceTutorialStep = advanceTutorialStep;
   ctx.api.updateTutorialSequenceHUD = updateTutorialSequenceHUD;
+  ctx.api.updateTutorialBeaconTarget = updateTutorialBeaconTarget;
   ctx.api.setTutorialShopGuideStep = setTutorialShopGuideStep;
 }
 
@@ -93,6 +95,8 @@ export function resetMatchStateToMenu() {
   ctx.api.clearAllDeployedTools?.();
   ctx.api.clearAllSlidePatches?.();
   if (modesState.tutorialBeaconGroup) modesState.tutorialBeaconGroup.visible = false;
+  if (modesState.tutorialStreamGroup) modesState.tutorialStreamGroup.visible = false;
+  ctx.api.markNavDynamicDirty?.();
 
   modesState.pendingTutorialIntro = false;
   state.phase = 'menu';
@@ -107,6 +111,7 @@ export function resetMatchStateToMenu() {
   state.tutorialAwaitingConfirm = false;
   state.tutorialPreserveStep = false;
   state.tutorialIntroVisible = false;
+  state.tutorialRule1Hint = null;
   setTutorialShopGuideStep(0);
   state.restoreMapAfterTutorial = false;
   state.practiceShopPreservePlay = false;
@@ -244,6 +249,9 @@ export function startNewMatch(mode, options = {}) {
   state.tutorialAwaitingConfirm = false;
   state.tutorialPreserveStep = false;
   state.tutorialIntroVisible = false;
+  state.tutorialRule1Hint = null;
+  if (modesState.tutorialStreamGroup) modesState.tutorialStreamGroup.visible = false;
+  ctx.api.markNavDynamicDirty?.();
   setTutorialShopGuideStep(0);
   state.restoreMapAfterTutorial = false;
   state.practiceShopPreservePlay = false;

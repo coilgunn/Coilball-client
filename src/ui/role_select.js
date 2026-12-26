@@ -18,11 +18,33 @@ function notifyTutorialRoleSwitch(prevRole, role) {
   }
   if (state.tutorialStep === TUTORIAL_STEPS.RULE1) {
     if (role === 'C') {
+      state.tutorialRule1Hint = null;
       ctx.api.markTutorialCheck('rule1Switched');
-      showToast('💧 <strong>Bon élément (💧 > 🔥) !</strong> Touchez <strong>Adv C (🔥)</strong> avec <strong>Centre (C)</strong> pour libérer Gauche (G) !', 3800);
+      showToast(
+        '💧 <strong>Bon élément (💧 > 🔥) !</strong> Allez toucher <strong>🔥 Adv C</strong> avec <strong>Centre (C)</strong> pour la faire asseoir et libérer Gauche (G) !',
+        4200,
+        true
+      );
     } else if (role === 'D' && !state.tutorialChecklist.rule1Broken) {
-      showToast('⚠️ <strong>Mauvais élément :</strong> Droit (D) est Feuille (🌿) et perd contre 🔥 ! Prenez <strong>Centre (C · 💧)</strong> pour débloquer la Règle 1 !', 3800);
+      state.tutorialRule1Hint = 'wrong_role';
+      showToast(
+        state.mobileMode
+          ? '⚠️ <strong>Mauvaise couleur !</strong> 🌿 Droit (D) perd contre 🔥 Adv C.<br>💡 <strong>Solution :</strong> tapez <strong>💧 Centre (C)</strong> en bas (💧 Eau bat 🔥 Feu) !'
+          : '⚠️ <strong>Mauvaise couleur !</strong> 🌿 Droit (D) perd contre 🔥 Adv C.<br>💡 <strong>Solution :</strong> appuyez sur <strong>[2]</strong> pour prendre <strong>💧 Centre (C)</strong> (💧 Eau bat 🔥 Feu) !',
+        5200,
+        true
+      );
+    } else if (role === 'G' && !state.tutorialChecklist.rule1Broken) {
+      state.tutorialRule1Hint = 'locked_role';
+      showToast(
+        `🔒 <strong>Gauche (G 🔥) est bloquée en Règle 1 !</strong><br>💡 <strong>Solution :</strong> prenez <strong>💧 Centre (C)</strong> (${state.mobileMode ? 'Taper C' : '[2]'}) pour battre 🔥 Adv C !`,
+        4500,
+        true
+      );
     }
+    ctx.api.updateTutorialSequenceHUD?.();
+    ctx.api.updateTutorialBeaconTarget?.();
+    ctx.api.updateMobileTouchHUD?.();
     return;
   }
   if (state.tutorialStep === TUTORIAL_STEPS.ULTIMATE) {
@@ -83,7 +105,17 @@ function syncRoleSelectionToNetwork(p) {
 export function selectControlledRole(role, options = {}) {
   if (!['G', 'C', 'D'].includes(role)) return false;
   if (state.myLockedRole && state.myLockedRole !== role) return false;
-  if (!options.force && !ctx.api.isTutorialRoleSwitchAllowed()) return false;
+  if (!options.force && !ctx.api.isTutorialRoleSwitchAllowed()) {
+    if (
+      !options.silent &&
+      state.mode === 'tutorial' &&
+      state.tutorialStep === TUTORIAL_STEPS.RULE1 &&
+      !state.tutorialChecklist.rule1Locked
+    ) {
+      showToast('🎯 <strong>Touchez d’abord 🔥 Adv C</strong> avec <strong>🔥 Gauche (G)</strong> pour déclencher la Règle 1 !', 3000, true);
+    }
+    return false;
+  }
 
   const targetCandidate = getPlayer(state.myTeam, role);
   if (!options.force && targetCandidate && targetCandidate.tutorialHidden) return false;

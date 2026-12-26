@@ -2,6 +2,8 @@ import { COLORS, FIELD, state, ctx } from '../state.js';
 import { balls, camera, players } from '../render3d.js';
 import {
   VISION_SPEC,
+  TUTORIAL_RECON_STREAM,
+  isTutorialReconStreamActive,
   castVisionRay2D,
   fillPlayerVisionPolygonFlat,
   getActiveMapMeta,
@@ -380,6 +382,27 @@ function drawMinimapCameraFrustum(mCtx, W, H) {
   mCtx.restore();
 }
 
+function drawMinimapTutorialStream(mCtx, W, H) {
+  if (!isTutorialReconStreamActive()) return;
+  const pts = TUTORIAL_RECON_STREAM.pts;
+  if (!pts || pts.length < 2) return;
+  mCtx.save();
+  mCtx.lineCap = 'round';
+  mCtx.lineJoin = 'round';
+  mCtx.beginPath();
+  mCtx.moveTo(toX(pts[0][0], W), toY(pts[0][1], H));
+  for (let i = 1; i < pts.length; i++) {
+    mCtx.lineTo(toX(pts[i][0], W), toY(pts[i][1], H));
+  }
+  mCtx.strokeStyle = 'rgba(14, 116, 144, 0.9)';
+  mCtx.lineWidth = Math.max(4, toR(TUTORIAL_RECON_STREAM.radius * 2, W));
+  mCtx.stroke();
+  mCtx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
+  mCtx.lineWidth = Math.max(1.8, toR(TUTORIAL_RECON_STREAM.radius * 0.9, W));
+  mCtx.stroke();
+  mCtx.restore();
+}
+
 export function renderMinimap() {
   if (!uiState.minimapCanvas || !uiState.minimapCtx) return;
   updateTeamVisionState();
@@ -402,6 +425,7 @@ export function renderMinimap() {
     mCtx.fillStyle = mapMeta.minimapBg || '#071122';
     mCtx.fillRect(0, 0, W, H);
   }
+  drawMinimapTutorialStream(mCtx, W, H);
 
   const visionMode = state.minimapVisionMode || 'both';
   const mapId = state.mapId || 'classic';

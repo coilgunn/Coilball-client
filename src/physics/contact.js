@@ -1,4 +1,4 @@
-import { COLORS, TUTORIAL_STEPS, state, ctx } from '../state.js';
+import { COLORS, TUTORIAL_STEPS, FIELD, state, ctx } from '../state.js';
 import { players, spawnParticles } from '../render3d.js';
 import { getStructureSurfaceY } from '../world.js';
 import { isPointProtectedByWaterWave } from '../ultimates.js';
@@ -8,21 +8,36 @@ import {
   showToast,
   updateTopHUD,
   updateRosterHUD,
+  updateMobileTouchHUD,
 } from '../ui.js';
 import { markTutorialCheck } from '../modes.js';
 import { cancelPassCharge } from './pass.js';
 import { sitDownPlayer, freeFromRule1 } from './round_end.js';
 
 function scheduleTutorialRecovery(ally) {
-  if (state.tutorialStep === TUTORIAL_STEPS.RULE1) {
+  const isRule1Step = state.tutorialStep === TUTORIAL_STEPS.RULE1;
+  if (isRule1Step) {
+    state.tutorialRule1Hint = 'wrong_contact';
     showToast(
-      `❌ <strong>Mauvais élément !</strong> 🔥 bat 🌿 : <strong>${ally.role}</strong> s'assoit et <strong>G reste bloquée</strong> ! Seul le bon élément (<strong>💧 C</strong>, car 💧 > 🔥) peut débloquer la situation !`,
-      4200
+      state.mobileMode
+        ? `❌ <strong>Mauvaise couleur !</strong> 🔥 Feu bat 🌿 Feuille : <strong>${ally.role} s’assoit</strong> et <strong>G reste bloquée</strong> !<br>💡 <strong>Solution :</strong> tapez <strong>💧 Centre (C)</strong> en bas (💧 Eau bat 🔥 Feu) puis touchez Adv C !`
+        : `❌ <strong>Mauvaise couleur !</strong> 🔥 Feu bat 🌿 Feuille : <strong>Droit (${ally.role}) s’assoit</strong> et <strong>G reste bloquée</strong> !<br>💡 <strong>Solution :</strong> prenez <strong>💧 Centre (C) [2]</strong> (💧 Eau bat 🔥 Feu) puis touchez Adv C !`,
+      6000,
+      true
     );
+    ctx.api.updateTutorialSequenceHUD?.();
+    ctx.api.updateTutorialBeaconTarget?.();
+    updateRosterHUD();
+    updateMobileTouchHUD();
   }
   setTimeout(() => {
     if (state.mode !== 'tutorial' || state.phase !== 'play' || ally.state !== 'sitting') return;
     ally.state = 'standing';
+    if (state.tutorialStep === TUTORIAL_STEPS.RULE1) {
+      ally.pos.set(-22, 0, FIELD.laneTopZ - 8);
+      ally.targetPos.copy(ally.pos);
+      ally.vel.set(0, 0, 0);
+    }
     spawnParticles(ally.pos, 0xfacc15, 12);
     updateRosterHUD();
     if (state.tutorialStep !== TUTORIAL_STEPS.RULE1) {
@@ -41,14 +56,16 @@ function notifyTutorialAllyInterception() {
       4000
     );
   } else if (state.tutorialStep === TUTORIAL_STEPS.RULE1) {
+    state.tutorialRule1Hint = null;
     markTutorialCheck('rule1Locked');
     markTutorialCheck('rule1Switched');
     markTutorialCheck('rule1Broken');
     const r1Alert = document.getElementById('rule1-alert');
     if (r1Alert) r1Alert.classList.add('hidden');
     showToast(
-      '💧⚡ <strong>Situation débloquée !</strong> Seul le bon élément (<strong>💧 > 🔥</strong>) pouvait intercepter Adv C et libérer G !',
-      4800
+      '💧⚡ <strong>Règle 1 débloquée !</strong> 💧 Eau bat 🔥 Feu : Adv C s’assoit et Gauche (G) est libre !',
+      5000,
+      true
     );
   }
 }
@@ -70,15 +87,15 @@ function handleInterception(winner, loser) {
   }
 
   sitDownPlayer(loser);
-  const keepTutorialLock =
+  const isTutRule1Wrong =
     winner.team === 'enemy' && state.mode === 'tutorial' && state.tutorialStep === TUTORIAL_STEPS.RULE1;
-  if (winner.state === 'rule1' && !keepTutorialLock) {
+  if (winner.state === 'rule1' && !isTutRule1Wrong) {
     freeFromRule1(winner);
   }
   if (winner.team === 'ally') {
     state.allyPE += 1;
     state.roundAllyKills += 1;
-  } else {
+  } else if (!isTutRule1Wrong) {
     state.enemyPE += 1;
     state.roundEnemyKills += 1;
   }
@@ -86,11 +103,13 @@ function handleInterception(winner, loser) {
   ctx.api.playSfx?.(state.myTeam === winner.team ? 'intercept_ally' : 'intercept_enemy', { pos: loser.pos });
   triggerGamepadRumble(200, 0.7, 0.5);
 
-  const icon = winner.team === 'ally' ? '💥' : '🛑';
-  broadcastToast(
-    `${icon} <strong>Interception !</strong> Équipe ${winnerLabel} ${winner.role} (${COLORS[winner.color].name}) fait asseoir ${loserLabel} ${loser.role} (${COLORS[loser.color].name}) → <strong>+1 🪙 PO ${winnerLabel} !</strong>`,
-    4000
-  );
+  if (!isTutRule1Wrong) {
+    const icon = winner.team === 'ally' ? '💥' : '🛑';
+    broadcastToast(
+      `${icon} <strong>Interception !</strong> Équipe ${winnerLabel} ${winner.role} (${COLORS[winner.color].name}) fait asseoir ${loserLabel} ${loser.role} (${COLORS[loser.color].name}) → <strong>+1 🪙 PO ${winnerLabel} !</strong>`,
+      4000
+    );
+  }
 
   if (state.mode === 'tutorial') {
     if (winner.team === 'ally') notifyTutorialAllyInterception();
@@ -123,32 +142,58 @@ function handleRule1Lock(ally, enemy) {
   }
   spawnParticles(ally.pos, 0xfacc15, 16);
   ctx.api.playSfx?.('rule1_lock', { pos: ally.pos });
-  broadcastToast(
-    `⚡ <strong>RÈGLE 1 DE ROCKET LEAGUE !</strong> Or ${ally.role} et Violette ${enemy.role} ont toutes deux la couleur ${COLORS[ally.color].name} : elles restent bloquées jusqu'à l'intervention d'une 3e joueuse du bon élément !`,
-    5000
-  );
   if (state.mode === 'tutorial' && state.tutorialStep === TUTORIAL_STEPS.RULE1) {
+    state.tutorialRule1Hint = null;
     markTutorialCheck('rule1Locked');
     showToast(
       state.mobileMode
-        ? '⚡ <strong>RÈGLE 1 !</strong> Même couleur = blocage ! 🔥 Gauche (G) et 🔥 Adv C sont bloquées face à face. <strong>Seul le bon élément (💧 > 🔥)</strong> libère G — tapez <strong>Centre (C)</strong> puis touchez Adv C !'
-        : '⚡ <strong>RÈGLE 1 !</strong> Même couleur = blocage ! 🔥 Gauche (G) et 🔥 Adv C sont bloquées face à face. <strong>Seul le bon élément (💧 > 🔥)</strong> libère G — passez sur <strong>💧 Centre (C) [2]</strong> puis touchez Adv C !',
-      5500
+        ? '⚡ <strong>Règle 1 !</strong> Même couleur (🔥 = 🔥) = blocage face à face ! <strong>G ne peut plus bouger.</strong><br>💡 <strong>Solution :</strong> tapez <strong>💧 Centre (C)</strong> en bas (💧 Eau bat 🔥 Feu) puis touchez Adv C !'
+        : '⚡ <strong>Règle 1 !</strong> Même couleur (🔥 = 🔥) = blocage face à face ! <strong>G ne peut plus bouger.</strong><br>💡 <strong>Solution :</strong> appuyez sur <strong>[2]</strong> pour prendre <strong>💧 Centre (C)</strong> (💧 Eau bat 🔥 Feu) puis touchez Adv C !',
+      6500,
+      true
     );
-  } else if (state.mode === 'tutorial') {
-    setTimeout(() => {
-      if (state.mode === 'tutorial' && state.phase === 'play' && ally.state === 'rule1') {
-        freeFromRule1(ally);
-        const r1Alert = document.getElementById('rule1-alert');
-        if (r1Alert) r1Alert.classList.add('hidden');
-        updateRosterHUD();
-      }
-    }, 1800);
+  } else {
+    broadcastToast(
+      `⚡ <strong>RÈGLE 1 DE ROCKET LEAGUE !</strong> Or ${ally.role} et Violette ${enemy.role} ont toutes deux la couleur ${COLORS[ally.color].name} : elles restent bloquées jusqu'à l'intervention d'une 3e joueuse du bon élément !`,
+      5000
+    );
+    if (state.mode === 'tutorial') {
+      setTimeout(() => {
+        if (state.mode === 'tutorial' && state.phase === 'play' && ally.state === 'rule1') {
+          freeFromRule1(ally);
+          const r1Alert = document.getElementById('rule1-alert');
+          if (r1Alert) r1Alert.classList.add('hidden');
+          updateRosterHUD();
+        }
+      }, 1800);
+    }
   }
   updateRosterHUD();
 }
 
 export function resolveContact(ally, enemy) {
+  if (
+    state.mode === 'tutorial' &&
+    state.tutorialStep === TUTORIAL_STEPS.TRIANGLE &&
+    !state.tutorialChecklist.backSeen &&
+    !enemy.backRevealed &&
+    !enemy.currentlySeeingBack
+  ) {
+    const dx = ally.pos.x - enemy.pos.x;
+    const dz = ally.pos.z - enemy.pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    ally.pos.x = enemy.pos.x + (dx / d) * 2.2;
+    ally.pos.z = enemy.pos.z + (dz / d) * 2.2;
+    ally.vel.set(0, 0, 0);
+    ally.dashTimer = 0;
+    showToast(
+      '👀 <strong>Regardez d’abord son dos !</strong> Contournez le ruisseau et tournez-vous vers le dos d’<strong>Adv D (?)</strong> pour découvrir sa couleur avant de la toucher.',
+      4500,
+      true
+    );
+    return;
+  }
+
   enemy.backRevealed = true;
   ally.backRevealed = true;
   if (!enemy.revealedTo) enemy.revealedTo = { ally: false, enemy: true };

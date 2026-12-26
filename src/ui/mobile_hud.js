@@ -123,6 +123,11 @@ function updateMobileTopAndRoleBar() {
 
   const roleBar = document.getElementById('mobile-role-bar');
   const canSwitchRoles = !state.myLockedRole && ctx.api.isTutorialRoleSwitchAllowed();
+  const showRule1Hint =
+    state.mode === 'tutorial' &&
+    state.tutorialStep === TUTORIAL_STEPS.RULE1 &&
+    !!state.tutorialChecklist.rule1Locked &&
+    !state.tutorialChecklist.rule1Broken;
   if (roleBar) {
     roleBar.classList.toggle('hidden', !canSwitchRoles);
     if (canSwitchRoles) {
@@ -132,6 +137,11 @@ function updateMobileTopAndRoleBar() {
         const cand = getPlayer(state.myTeam, role);
         const blocker = getRoleHumanController(state.myTeam, role);
         btn.classList.toggle('active', state.controlledRole === role);
+        btn.classList.toggle('tut-role-hint-good', showRule1Hint && role === 'C' && state.controlledRole !== 'C');
+        btn.classList.toggle(
+          'tut-role-hint-wrong',
+          showRule1Hint && role === 'D' && (state.controlledRole === 'D' || state.tutorialRule1Hint === 'wrong_contact')
+        );
         btn.disabled = !!(blocker || (cand && cand.tutorialHidden));
       });
     }

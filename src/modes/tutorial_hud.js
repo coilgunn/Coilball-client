@@ -13,6 +13,10 @@ import {
   getPlayer
 } from '../render3d.js';
 import {
+  TUTORIAL_RECON_STREAM,
+  isTutorialReconStreamActive
+} from '../world.js';
+import {
   lockPointerIfPlaying,
   unlockPointer,
   showToast,
@@ -124,7 +128,74 @@ function updateGoalStepBeacon(beacon) {
   beacon.position.set(targetBall ? targetBall.pos.x : 0, 0.1, targetBall ? targetBall.pos.z : FIELD.laneTopZ);
 }
 
+function ensureTutorialReconStream() {
+  if (modesState.tutorialStreamGroup) return modesState.tutorialStreamGroup;
+  const group = new THREE.Group();
+  const pts = TUTORIAL_RECON_STREAM.pts;
+  const r = TUTORIAL_RECON_STREAM.radius;
+
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.72, depthWrite: false });
+  const waterMat = new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.85, depthWrite: false });
+  const shimmerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65, depthWrite: false });
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    const ang = Math.atan2(bx - ax, bz - az);
+    const mx = (ax + bx) * 0.5;
+    const mz = (az + bz) * 0.5;
+
+    [
+      [2 * r + 0.5, 0.034, foamMat],
+      [2 * r, 0.044, waterMat],
+      [1.1 * r, 0.052, shimmerMat]
+    ].forEach(([w, y, mat]) => {
+      const seg = new THREE.Mesh(new THREE.PlaneGeometry(w, len), mat);
+      seg.rotation.x = -Math.PI / 2;
+      seg.rotation.z = -ang;
+      seg.position.set(mx, y, mz);
+      group.add(seg);
+    });
+  }
+
+  pts.forEach(([px, pz], idx) => {
+    [
+      [r + 0.25, 0.034, foamMat],
+      [r, 0.044, waterMat],
+      [0.55 * r, 0.052, shimmerMat]
+    ].forEach(([rad, y, mat]) => {
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(rad, 16), mat);
+      cap.rotation.x = -Math.PI / 2;
+      cap.position.set(px, y, pz);
+      group.add(cap);
+    });
+    if (idx === 1 || idx === 2 || idx === 3 || idx === 4) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), stoneMat);
+      rock.position.set(px + (idx === 2 || idx === 3 ? -r - 0.15 : 0), 0.14, pz + (idx === 1 ? -r - 0.15 : idx === 4 ? r + 0.15 : 0));
+      group.add(rock);
+    }
+  });
+
+  group.visible = false;
+  scene.add(group);
+  modesState.tutorialStreamGroup = group;
+  return group;
+}
+
+function updateTutorialReconStreamVisual() {
+  const active = isTutorialReconStreamActive();
+  if (!active) {
+    if (modesState.tutorialStreamGroup) modesState.tutorialStreamGroup.visible = false;
+    return;
+  }
+  const group = ensureTutorialReconStream();
+  group.visible = true;
+}
+
 export function updateTutorialBeaconTarget() {
+  updateTutorialReconStreamVisual();
   const beacon = ensureTutorialBeacon();
   if (state.mode !== 'tutorial' || state.phase !== 'play') {
     beacon.visible = false;
@@ -155,13 +226,19 @@ export function updateTutorialBeaconTarget() {
     }
   } else if (step === TUTORIAL_STEPS.TRIANGLE && !cl.intercepted) {
     beacon.visible = true;
-    const eTarget = getPlayer('enemy', 'D') || players.find((p) => !p.tutorialHidden && p.team === 'enemy' && p.state === 'standing');
-    beacon.position.set(eTarget ? eTarget.pos.x : 12, 0.1, eTarget ? eTarget.pos.z : FIELD.laneTopZ);
+    if (!cl.backSeen) {
+      const bp = TUTORIAL_RECON_STREAM.backBeaconPos;
+      beacon.position.set(bp.x, 0.1, bp.z);
+    } else {
+      const eTarget = getPlayer('enemy', 'D') || players.find((p) => !p.tutorialHidden && p.team === 'enemy' && p.state === 'standing');
+      beacon.position.set(eTarget ? eTarget.pos.x : 12, 0.1, eTarget ? eTarget.pos.z : FIELD.laneTopZ);
+    }
   } else if (step === TUTORIAL_STEPS.RULE1) {
     if (!cl.rule1Locked) setBeaconOnPlayer(beacon, 'enemy', 'C');
-    else if (!cl.rule1Switched) setBeaconOnPlayer(beacon, 'ally', 'C');
-    else if (!cl.rule1Broken) setBeaconOnPlayer(beacon, 'enemy', 'C');
-    else beacon.visible = false;
+    else if (!cl.rule1Broken) {
+      if (state.controlledRole !== 'C') setBeaconOnPlayer(beacon, 'ally', 'C');
+      else setBeaconOnPlayer(beacon, 'enemy', 'C');
+    } else beacon.visible = false;
   } else {
     beacon.visible = false;
   }

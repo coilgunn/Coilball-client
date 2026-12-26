@@ -1,16 +1,18 @@
-import { state, mp, ctx, lerpAngle } from '../state.js';
+import { TUTORIAL_STEPS, state, mp, ctx, lerpAngle } from '../state.js';
 import { players, balls, getPlayer } from '../render3d.js';
 import { CANOPY_SPEC } from '../world.js';
 import { updateUltimates } from '../ultimates.js';
 import { sendNetMessage } from '../net.js';
 import {
   isMenuOpen,
+  showToast,
   syncPlayerMeshes,
   updateMobaMoveMarkerAnim,
 } from '../ui.js';
 import { updateAIPlayer, updateSittingAI } from '../ai.js';
 import {
   THREE,
+  physicsState,
   activeToolBeacons,
   activeToolWalls,
   activeToolPads,
@@ -156,6 +158,24 @@ function stepHostPlayer(p, moveVec, dt, now, isAerialLocal) {
   if (p.state === 'rule1') {
     p.vel.set(0, 0, 0);
     if (p.rule1Partner) p.facingAngle = Math.atan2(p.rule1Partner.pos.x - p.pos.x, p.rule1Partner.pos.z - p.pos.z);
+    if (
+      state.mode === 'tutorial' &&
+      state.tutorialStep === TUTORIAL_STEPS.RULE1 &&
+      p.team === state.myTeam &&
+      p.role === state.controlledRole &&
+      !state.tutorialChecklist.rule1Broken &&
+      (Math.hypot(moveVec.moveForward, moveVec.moveRight) > 0.25 || !!state.mobaMoveTarget) &&
+      now - (physicsState.lastRule1MoveHintMs || 0) >= 3500
+    ) {
+      physicsState.lastRule1MoveHintMs = now;
+      showToast(
+        state.mobileMode
+          ? '🔒 <strong>Gauche (G 🔥) est bloquée en Règle 1 !</strong> Elle ne peut plus bouger.<br>💡 <strong>Solution :</strong> tapez <strong>💧 Centre (C)</strong> en bas (💧 Eau bat 🔥 Feu) !'
+          : '🔒 <strong>Gauche (G 🔥) est bloquée en Règle 1 !</strong> Elle ne peut plus bouger.<br>💡 <strong>Solution :</strong> appuyez sur <strong>[2]</strong> pour prendre <strong>💧 Centre (C)</strong> (💧 Eau bat 🔥 Feu) !',
+        4200,
+        true
+      );
+    }
     return;
   }
   if (p.team === state.myTeam && p.role === state.controlledRole) {

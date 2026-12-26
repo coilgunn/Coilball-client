@@ -107,25 +107,47 @@ function buildStep3Def(isMob) {
 
 function buildStep5Def(isMob, isMoba) {
   const r1Locked = !!state.tutorialChecklist.rule1Locked;
+  const r1Broken = !!state.tutorialChecklist.rule1Broken;
+  const hint = state.tutorialRule1Hint;
+  const switchHint = modeText(isMob, isMoba, 'Taper C en bas', 'touche [2]', '[2] ou Clic');
+
+  let extraHtml = '';
+  if (!r1Locked) {
+    extraHtml =
+      '<div><strong>Règle 1 :</strong> Si 2 joueuses de <strong>même couleur</strong> se touchent, elles restent <strong>bloquées face à face</strong>.</div>' +
+      '<div>Il faut une 3e joueuse avec le <strong>bon élément</strong> (🌿 &gt; 💧 &gt; 🔥 &gt; 🌿) pour libérer l’alliée !</div>';
+  } else if (!r1Broken) {
+    extraHtml =
+      '<div>🔒 <strong>🔥 G</strong> et <strong>🔥 Adv C</strong> sont bloquées face à face.</div>' +
+      '<div>✅ <strong>💧 Centre (C)</strong> : 💧 Eau <strong>bat</strong> 🔥 Feu → libère G !</div>' +
+      '<div>❌ <strong>🌿 Droit (D)</strong> : 🌿 Feuille <strong>perd</strong> contre 🔥 Feu → s’assoit !</div>';
+    if (state.controlledRole === 'D' || hint === 'wrong_contact') {
+      extraHtml += `<div class="tut-r1-error">⚠️ <strong>Mauvaise couleur !</strong> 🌿 D perd contre 🔥 Adv C. Passez sur <strong>💧 Centre (C)</strong> (${switchHint}).</div>`;
+    } else if (state.controlledRole === 'G' && hint === 'locked_role') {
+      extraHtml += `<div class="tut-r1-error">🔒 <strong>G est bloquée</strong> en Règle 1 et ne peut plus bouger. Passez sur <strong>💧 Centre (C)</strong> (${switchHint}).</div>`;
+    }
+  } else {
+    extraHtml = '<div>✔ <strong>Bravo !</strong> 💧 Eau bat 🔥 Feu : <strong>Adv C</strong> s’assoit et <strong>Gauche (G)</strong> est libérée !</div>';
+  }
+
   return {
-    title: r1Locked ? '5/8 — Règle 1 ⚡' : '5/8 — Même couleur ? ⚡',
+    title: r1Locked ? '5/8 — Règle 1 (Blocage) ⚡' : '5/8 — Même couleur = Règle 1 ⚡',
     desc: !r1Locked
-      ? 'Voyez ce qui se passe si vous touchez quelqu’un de la même couleur : allez toucher Adv C (🔥) !'
+      ? 'Deux adversaires de même couleur (🔥 = 🔥) qui se touchent se bloquent face à face (Règle 1). Allez toucher 🔥 Adv C avec 🔥 Gauche (G) pour voir !'
       : isMob
-      ? 'Règle 1 ! Même couleur = blocage face à face. Seul le bon élément (💧 > 🔥) libère Gauche (G) : tapez Centre (C) puis touchez Adv C.'
-      : 'Règle 1 ! Même couleur = blocage face à face. Seul le bon élément (💧 > 🔥) libère Gauche (G) : passez sur Centre (C) [2] puis touchez Adv C.',
+      ? 'Règle 1 ! G et Adv C sont bloquées face à face. Seule 💧 Eau bat 🔥 Feu : tapez Centre (C) puis touchez Adv C.'
+      : 'Règle 1 ! G et Adv C sont bloquées face à face. Seule 💧 Eau bat 🔥 Feu : passez sur Centre (C) [2] puis touchez Adv C.',
+    extraHtml,
     items: [
-      tutRow('rule1Locked', 'Toucher Adv C (🔥 = 🔥) — même couleur', '🎯 Voyez ce qui se passe si vous touchez Adv C (🔥) !'),
+      tutRow('rule1Locked', 'Toucher 🔥 Adv C avec 🔥 Gauche (G) (même couleur)', '🎯 Touchez 🔥 Adv C avec 🔥 Gauche (G) !'),
       tutModeItem(
         'rule1Switched',
         isMob,
         isMoba,
-        ['Prendre Centre (C) 💧 (Taper C)', 'Prendre Centre (C) 💧 ([2])', 'Prendre Centre (C) 💧 ([2] ou Clic)'],
-        isMob
-          ? ['🎯 Seule 💧 > 🔥 libère G ! Tapez Centre (C)', '🎯 Seule 💧 > 🔥 libère G ! Touche [2] (Centre C)', '🎯 Seule 💧 > 🔥 libère G ! Touche [2] (Centre C)']
-          : ['🎯 Seule 💧 > 🔥 libère G ! Tapez Centre (C)', '🎯 Seule 💧 > 🔥 libère G ! Touche [2] (Centre C)', '🎯 Seule 💧 > 🔥 libère G ! Touche [2] (Centre C)']
+        ['Prendre 💧 Centre (C) (Taper C) — car 💧 > 🔥', 'Prendre 💧 Centre (C) ([2]) — car 💧 > 🔥', 'Prendre 💧 Centre (C) ([2] ou Clic) — car 💧 > 🔥'],
+        ['🎯 Seule 💧 > 🔥 libère G ! Tapez Centre (C)', '🎯 Seule 💧 > 🔥 libère G ! Touche [2] (Centre C)', '🎯 Seule 💧 > 🔥 libère G ! Touche [2] (Centre C)']
       ),
-      tutRow('rule1Broken', 'Touchez Adv C avec 💧 Centre (C) pour libérer G', '🎯 💧 bat 🔥 : touchez Adv C pour libérer G !')
+      tutRow('rule1Broken', 'Toucher 🔥 Adv C avec 💧 Centre (C) pour libérer G', '🎯 💧 bat 🔥 : touchez 🔥 Adv C pour libérer G !')
     ]
   };
 }
@@ -247,11 +269,11 @@ export function getTutorialStepDef(stepNum) {
     }),
     3: () => buildStep3Def(isMob),
     4: () => ({
-      title: '4/8 — Triangle & 🪙 PO',
-      desc: '🔥 Feu gagne contre 🌿 Feuille (🌿 > 💧 > 🔥 > 🌿). Passez derrière Adv D pour voir son dos (?), puis touchez-la avec le bon élément pour l’intercepter (+🪙 PO) !',
+      title: '4/8 — Recon puis Interception 🔺',
+      desc: 'On ne connaît pas encore sa couleur (?) et le ruisseau bloque l’accès de face ! Contournez le ruisseau pour passer derrière Adv D, voir son dos (🌿), puis touchez-la (🔥 bat 🌿 → +🪙 PO) !',
       items: [
-        tutRow('backSeen', 'Contourner Adv D pour voir son dos (?)', '🎯 Passez derrière Adv D pour voir son dos (?)'),
-        tutRow('intercepted', 'Touchez Adv D pour l’intercepter (🔥 gagne contre 🌿)', '🎯 🔥 bat 🌿 : touchez-la pour l’intercepter !')
+        tutRow('backSeen', 'Contourner le ruisseau et voir le dos d’Adv D (?)', '🎯 Contournez le ruisseau pour voir le dos d’Adv D (?)'),
+        tutRow('intercepted', 'Toucher Adv D pour l’intercepter (🔥 bat 🌿)', '🎯 🔥 Feu bat 🌿 Feuille : touchez Adv D !')
       ]
     }),
     5: () => buildStep5Def(isMob, isMoba),
@@ -265,6 +287,39 @@ export function getTutorialStepDef(stepNum) {
 export function getNextTutorialObjectiveItem() {
   if (state.mode !== 'tutorial' || state.phase !== 'play' || state.tutorialIntroVisible) return null;
   const step = Math.min(TUTORIAL_TOTAL_STEPS, Math.max(1, state.tutorialStep || 1));
+  if (
+    step === TUTORIAL_STEPS.RULE1 &&
+    state.tutorialChecklist.rule1Locked &&
+    !state.tutorialChecklist.rule1Broken
+  ) {
+    const isMob = !!state.mobileMode;
+    if (state.controlledRole === 'D') {
+      return {
+        key: 'rule1WrongColor',
+        stepTitle: '⚠️ MAUVAISE COULEUR (🌿 perd contre 🔥)',
+        overhead: isMob
+          ? 'Tapez 💧 Centre (C) en bas — 💧 Eau bat 🔥 Feu !'
+          : 'Prenez 💧 Centre (C) [2] — 💧 Eau bat 🔥 Feu !',
+        warn: true
+      };
+    }
+    if (state.controlledRole === 'G') {
+      return {
+        key: 'rule1LockedRole',
+        stepTitle: '🔒 GAUCHE (G) BLOQUÉE — RÈGLE 1',
+        overhead: isMob
+          ? 'G ne peut plus bouger : tapez 💧 Centre (C) en bas !'
+          : 'G ne peut plus bouger : prenez 💧 Centre (C) [2] !',
+        warn: true
+      };
+    }
+    return {
+      key: 'rule1Broken',
+      stepTitle: '💧 BON ÉLÉMENT (💧 > 🔥)',
+      overhead: 'Touchez 🔥 Adv C avec 💧 Centre (C) pour libérer G !',
+      warn: false
+    };
+  }
   const def = getTutorialStepDef(step);
   if (!def) return null;
   const next = def.items.find((it) => !state.tutorialChecklist[it.key]);

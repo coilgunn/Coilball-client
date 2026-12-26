@@ -1,5 +1,6 @@
 import {
   COLORS,
+  TUTORIAL_STEPS,
   DASH_DURATION,
   DASH_COOLDOWN,
   DASH_SPEED,
@@ -196,7 +197,22 @@ export function triggerDash(overrideAngle = null) {
     return;
   }
   const p = getPlayer(state.myTeam, state.controlledRole);
-  if (!p || p.state !== 'standing') return;
+  if (!p) return;
+  if (p.state === 'rule1') {
+    if (state.mode === 'tutorial' && state.tutorialStep === TUTORIAL_STEPS.RULE1) {
+      showToast(
+        state.mobileMode
+          ? '🔒 <strong>Gauche (G 🔥) est bloquée en Règle 1 !</strong> Tapez <strong>💧 Centre (C)</strong> en bas (💧 Eau bat 🔥 Feu) !'
+          : '🔒 <strong>Gauche (G 🔥) est bloquée en Règle 1 !</strong> Appuyez sur <strong>[2]</strong> pour prendre <strong>💧 Centre (C)</strong> (💧 Eau bat 🔥 Feu) !',
+        3600,
+        true
+      );
+    } else {
+      showToast('🔒 <strong>Bloquée en Règle 1 !</strong> Changez de joueuse ([1/2/3]) pour la libérer.', 2400);
+    }
+    return;
+  }
+  if (p.state !== 'standing') return;
   if (p.carryingBall) {
     showToast('⚠️ <strong>Impossible de faire un dash</strong> en tenant un ballon !', 1600);
     return;

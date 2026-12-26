@@ -10,6 +10,7 @@ export const THREE = ctx.THREE;
 
 export const physicsState = {
   mobaPathNavVersion: -1,
+  lastRule1MoveHintMs: 0,
 };
 
 export const activeToolBeacons = [];

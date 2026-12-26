@@ -2,6 +2,7 @@ import {
   COLORS,
   INDIVIDUAL_POWERS,
   TUTORIAL_TOTAL_STEPS,
+  TUTORIAL_STEPS,
   hasRoleEvolutionItem,
   mp,
   state,
@@ -164,7 +165,18 @@ function buildAllyRosterRow(role, idx, myTeamKey, myMeta) {
   const humanOwner = getRoleHumanController(myTeamKey, role);
   const isMine = state.controlledRole === role && !humanOwner;
   const row = document.createElement('div');
-  row.className = `player-row ${isMine ? 'active-controlled' : ''} ${humanOwner ? 'locked-by-human' : ''} ${p.state === 'sitting' ? 'sitting' : ''}`;
+  const showRule1Hint =
+    state.mode === 'tutorial' &&
+    state.tutorialStep === TUTORIAL_STEPS.RULE1 &&
+    !!state.tutorialChecklist.rule1Locked &&
+    !state.tutorialChecklist.rule1Broken;
+  const tutHintClass =
+    showRule1Hint && role === 'C' && state.controlledRole !== 'C'
+      ? 'tut-role-hint-good'
+      : showRule1Hint && role === 'D' && (state.controlledRole === 'D' || state.tutorialRule1Hint === 'wrong_contact')
+      ? 'tut-role-hint-wrong'
+      : '';
+  row.className = `player-row ${isMine ? 'active-controlled' : ''} ${humanOwner ? 'locked-by-human' : ''} ${p.state === 'sitting' ? 'sitting' : ''} ${tutHintClass}`.trim();
   row.onclick = () => ctx.api.selectControlledRole?.(role);
 
   let status = 'Debout';

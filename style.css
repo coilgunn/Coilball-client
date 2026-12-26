@@ -3823,6 +3823,47 @@ body.mobile-mode .controls-bindings-grid {
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
+body.mode-tutorial #rule1-alert {
+  display: none;
+}
+
+.tut-r1-error {
+  margin-top: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.25);
+  border: 1px solid rgba(251, 146, 60, 0.78);
+  color: #fed7aa;
+  font-weight: 700;
+}
+
+#tut-overhead-objective.tut-obj-warn {
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.88), rgba(15, 23, 42, 0.94));
+  border-color: #f97316;
+  box-shadow:
+    0 0 22px rgba(249, 115, 22, 0.62),
+    inset 0 0 14px rgba(254, 215, 170, 0.24),
+    0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+#tut-overhead-objective.tut-obj-warn .tut-obj-kicker {
+  color: #fde68a;
+}
+
+.player-row.tut-role-hint-good,
+body.mobile-mode .mob-role-btn.tut-role-hint-good {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
+  animation: tutNextPulse 1.1s ease-in-out infinite;
+}
+
+.player-row.tut-role-hint-wrong,
+body.mobile-mode .mob-role-btn.tut-role-hint-wrong {
+  border-color: #f97316 !important;
+  background: rgba(220, 38, 38, 0.26) !important;
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.55);
+}
+
   body.mobile-mode .mob-role-btn {
     width: 36px;
     height: 30px;

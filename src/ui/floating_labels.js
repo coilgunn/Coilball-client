@@ -288,10 +288,12 @@ function updateTutorialOverheadHud() {
   let kickerTxt = '';
   let mainTxt = '';
   let isDone = false;
+  let isWarn = false;
   if (nextItem) {
     show = true;
     kickerTxt = nextItem.stepTitle || 'Objectif actuel';
     mainTxt = String(nextItem.overhead || '').replace(/^🎯\s*/, '');
+    isWarn = !!nextItem.warn;
   } else if (canShowTutObj && state.tutorialAwaitingConfirm) {
     show = true;
     isDone = true;
@@ -313,6 +315,7 @@ function updateTutorialOverheadHud() {
       tutOverheadEl.classList.toggle('tut-obj-done', isDone);
       tutObjCache.done = isDone;
     }
+    tutOverheadEl.classList.toggle('tut-obj-warn', isWarn);
     if (tutKickerEl && tutObjCache.kicker !== kickerTxt) {
       tutKickerEl.textContent = kickerTxt;
       tutObjCache.kicker = kickerTxt;

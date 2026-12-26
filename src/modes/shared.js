@@ -30,6 +30,8 @@ export const modesState = {
   tutorialIntroKind: 'welcome',
   tutorialUltRecoverTimer: null,
   tutorialBeaconGroup: null,
+  tutorialStreamGroup: null,
+  lastStreamHintMs: 0,
   tutorialAutoAdvanceTimer: null,
   tutorialFinishTimer: null,
   tutorialShopAutoReturnTimer: null
