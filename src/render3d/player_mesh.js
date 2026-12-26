@@ -1,6 +1,7 @@
 import { DASH_DURATION, DASH_COOLDOWN, DASH_SPEED, state } from '../state.js';
-import { THREE, players, createToonMat } from './shared.js';
+import { THREE, players, renderState, createToonMat } from './shared.js';
 import { scene, labelsContainer, createLeafDurationBadge } from './scene.js';
+import { applyMeshStealthAlpha } from './ball_fx.js';
 import { getDossardTexture } from './textures_dossard.js';
 import {
   ANIME_CHAR_STYLES,
@@ -10,6 +11,8 @@ import {
   buildHeadAndHair
 } from './player_parts.js';
 import { buildPlayerPowerSockets } from './player_sockets.js';
+import { buildUltimateFxMeshes } from './player_anim.js';
+import { loadCharacterTemplate, instantiateRiggedCharacter } from './glb_loader.js';
 
 function createStealthRegistry() {
   const stealthMaterials = [];
@@ -115,12 +118,21 @@ export function createPlayerMesh(team, role) {
   const rightLeg = buildAnimeLeg(ctxParts, 0.205);
   bodyGroup.add(leftLeg, rightLeg);
 
-  const { backDisc, backDiscMat } = buildTorso(ctxParts, bodyGroup, role, isAlly);
+  const { backDisc, backDiscMat, chestPlane } = buildTorso(ctxParts, bodyGroup, role, isAlly);
   const leftArm = buildAnimeArm(ctxParts, -0.48);
   const rightArm = buildAnimeArm(ctxParts, 0.48);
   bodyGroup.add(leftArm, rightArm);
 
   const headGroup = buildHeadAndHair(ctxParts, bodyGroup, charStyle);
+
+  // Capturer uniquement les meshes procéduraux (avant sockets/FX) pour les masquer dès que le GLB riggé est chargé
+  const proceduralMeshes = [];
+  bodyGroup.traverse((obj) => {
+    if (obj.isMesh && obj !== backDisc && obj !== chestPlane) {
+      proceduralMeshes.push(obj);
+    }
+  });
+
   const socketBundle = buildPlayerPowerSockets({
     bodyGroup,
     headGroup,
@@ -130,6 +142,8 @@ export function createPlayerMesh(team, role) {
     regStealthMat
   });
 
+  const ultFxBundle = buildUltimateFxMeshes(bodyGroup, regStealthMat);
+
   const { floorRing, ringMat } = buildFloorRingAndArrow(root, isAlly);
   const { leafAuraGroup, leafAuraMat } = buildLeafAura(root);
   scene.add(root);
@@ -138,7 +152,7 @@ export function createPlayerMesh(team, role) {
   labelEl.className = `player-3d-label ${team}`;
   labelsContainer.appendChild(labelEl);
 
-  return {
+  const meshObj = {
     root,
     bodyGroup,
     headGroup,
@@ -149,6 +163,7 @@ export function createPlayerMesh(team, role) {
     rightArm,
     backDisc,
     backDiscMat,
+    chestPlane,
     floorRing,
     ringMat,
     leafAuraGroup,
@@ -156,6 +171,9 @@ export function createPlayerMesh(team, role) {
     labelEl,
     leafBadge: createLeafDurationBadge(),
     outlineMat,
+    glbOutlineMat: null,
+    rig: null,
+    proceduralMeshes,
     stealthMaterials,
     overlayMeshes: ctxParts.overlayMeshes,
     stealthAlpha: 1.0,
@@ -165,8 +183,38 @@ export function createPlayerMesh(team, role) {
     ultEvoCoreMat: socketBundle.ultEvoCoreMat,
     ultEvoStar: socketBundle.ultEvoStar,
     beaconOrb: socketBundle.beaconOrb,
-    _powerVisSig: -1
+    _powerVisSig: -1,
+    ...ultFxBundle
   };
+
+  if (typeof fetch === 'function' && typeof Image !== 'undefined') {
+    loadCharacterTemplate(role)
+      .then((template) => {
+        const rig = instantiateRiggedCharacter(template, {
+          team,
+          role,
+          gradientMap: renderState.animeGradientMap,
+          regStealthMat
+        });
+        bodyGroup.add(rig.glbGroup);
+        meshObj.rig = rig;
+        meshObj.glbOutlineMat = rig.outlineMat;
+        for (let i = 0; i < proceduralMeshes.length; i++) {
+          proceduralMeshes[i].visible = false;
+        }
+        // Ajuster le dossard et le badge rôle sur le maillot humain
+        backDisc.position.set(0, 1.72, -0.23);
+        backDisc.scale.setScalar(0.84);
+        chestPlane.position.set(0, 1.72, 0.21);
+        chestPlane.scale.setScalar(0.76);
+        applyMeshStealthAlpha(meshObj, meshObj.stealthAlpha);
+      })
+      .catch((err) => {
+        console.warn(`[Coilball] GLB ${team}_${role} non chargé, fallback procédural actif:`, err);
+      });
+  }
+
+  return meshObj;
 }
 
 function createPlayerRecord(team, role) {
@@ -228,6 +276,7 @@ function createPlayerRecord(team, role) {
     leafUltMaxDuration: 2.0,
     leafUltSpeedMult: 3.0,
     waterShieldTimer: 0,
+    ultAnim: null,
     animTime: Math.random() * 10,
     revealedTo: { ally: isAlly, enemy: !isAlly },
     teamSeeingBack: { ally: isAlly, enemy: !isAlly },

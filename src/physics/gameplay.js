@@ -140,15 +140,19 @@ function stepClientWorldInterpolation(myPlayer, moveVec, dt, isAerialLocal) {
 function stepHostPlayer(p, moveVec, dt, now, isAerialLocal) {
   if (p.tutorialHidden) return;
   if (p.state === 'sitting') {
-    p.mesh.bodyGroup.position.y = THREE.MathUtils.lerp(p.mesh.bodyGroup.position.y, -0.55, 8 * dt);
-    p.mesh.leftLeg.rotation.x = THREE.MathUtils.lerp(p.mesh.leftLeg.rotation.x, -Math.PI / 2, 8 * dt);
-    p.mesh.rightLeg.rotation.x = THREE.MathUtils.lerp(p.mesh.rightLeg.rotation.x, -Math.PI / 2, 8 * dt);
+    if (!p.mesh.rig) {
+      p.mesh.bodyGroup.position.y = THREE.MathUtils.lerp(p.mesh.bodyGroup.position.y, -0.55, 8 * dt);
+      p.mesh.leftLeg.rotation.x = THREE.MathUtils.lerp(p.mesh.leftLeg.rotation.x, -Math.PI / 2, 8 * dt);
+      p.mesh.rightLeg.rotation.x = THREE.MathUtils.lerp(p.mesh.rightLeg.rotation.x, -Math.PI / 2, 8 * dt);
+    }
     const isHumanSitting = (p.team === state.myTeam && p.role === state.controlledRole) || !!findRemoteInputForPlayer(p, now);
     if (!isHumanSitting) updateSittingAI(p, dt);
     return;
   }
 
-  p.mesh.bodyGroup.position.y = THREE.MathUtils.lerp(p.mesh.bodyGroup.position.y, 0, 10 * dt);
+  if (!p.mesh.rig) {
+    p.mesh.bodyGroup.position.y = THREE.MathUtils.lerp(p.mesh.bodyGroup.position.y, 0, 10 * dt);
+  }
   if (p.state === 'rule1') {
     p.vel.set(0, 0, 0);
     if (p.rule1Partner) p.facingAngle = Math.atan2(p.rule1Partner.pos.x - p.pos.x, p.rule1Partner.pos.z - p.pos.z);

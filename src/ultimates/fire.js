@@ -253,7 +253,10 @@ function updateFireLaserTelegraphAim(f, c, dt) {
 function stepFireTelegraph(f, dt) {
   f.timer -= dt;
   const c = f.caster;
-  if (!c || c.state === 'sitting' || c.tutorialHidden) return false;
+  if (!c || c.state === 'sitting' || c.tutorialHidden) {
+    if (c && c.ultAnim && c.ultAnim.type === 'fire') c.ultAnim = null;
+    return false;
+  }
   updateFireLaserTelegraphAim(f, c, dt);
 
   const prog = 1 - Math.max(0, f.timer / (f.delay || FIRE_ULT_DELAY));
@@ -293,6 +296,10 @@ function stepFireTelegraph(f, dt) {
 
   if (f.timer <= 0) {
     f.phase = 'firing';
+    if (c && c.ultAnim && c.ultAnim.type === 'fire') {
+      c.ultAnim.phase = 'fire';
+      c.ultAnim.elapsed = 0;
+    }
     f.currentLen = Math.min(f.maxLen, 18.0);
     f.outerBeam.visible = true;
     f.innerBeam.visible = true;

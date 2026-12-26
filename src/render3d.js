@@ -4,6 +4,7 @@ export * from './render3d/textures_dossard.js';
 export * from './render3d/textures_face.js';
 export * from './render3d/player_parts.js';
 export * from './render3d/player_sockets.js';
+export * from './render3d/player_anim.js';
 export * from './render3d/player_mesh.js';
 export * from './render3d/ball_fx.js';
 export * from './render3d/pass_preview.js';

@@ -61,6 +61,12 @@ export function clearAllUltimates() {
     if (w.group) scene.remove(w.group);
   }
   activeWaterPulls.length = 0;
+  const playersList = ctx.entities && ctx.entities.players;
+  if (Array.isArray(playersList)) {
+    for (let i = 0; i < playersList.length; i++) {
+      if (playersList[i]) playersList[i].ultAnim = null;
+    }
+  }
   hideUltimatePreview();
   ctx.api.markNavDynamicDirty?.();
 }

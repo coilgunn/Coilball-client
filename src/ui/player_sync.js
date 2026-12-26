@@ -4,7 +4,8 @@ import {
   balls,
   players,
   spawnParticles,
-  syncPlayerPowerVisuals
+  syncPlayerPowerVisuals,
+  updateRiggedPlayerAnimation
 } from '../render3d.js';
 import {
   VISION_SPEC,
@@ -195,8 +196,18 @@ function syncSinglePlayerMesh(p, nowSec, dt) {
       p.onSlidePatch ||
       p.isSlidingNet);
 
-  updatePlayerLimbPose(p, isSlidePose, nowSec, dt);
-  updatePlayerBodyTiltAndTrail(p, isSlidePose, dt);
+  if (p.mesh.rig) {
+    updateRiggedPlayerAnimation(p, isSlidePose, nowSec, dt, spawnParticles);
+    if (p.ultAnim) {
+      p.mesh.bodyGroup.rotation.x = THREE.MathUtils.lerp(p.mesh.bodyGroup.rotation.x, 0, 14 * dt);
+      p.mesh.bodyGroup.rotation.z = THREE.MathUtils.lerp(p.mesh.bodyGroup.rotation.z, 0, 14 * dt);
+    } else {
+      updatePlayerBodyTiltAndTrail(p, isSlidePose, dt);
+    }
+  } else {
+    updatePlayerLimbPose(p, isSlidePose, nowSec, dt);
+    updatePlayerBodyTiltAndTrail(p, isSlidePose, dt);
+  }
   updatePlayerRingAndAura(p, isMyTeam, inBush, groundUnderY, nowSec, dt);
   syncPlayerPowerVisuals(p, nowSec);
 }

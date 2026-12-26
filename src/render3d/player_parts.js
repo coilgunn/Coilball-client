@@ -182,7 +182,7 @@ export function buildTorso(ctxParts, bodyGroup, role, isAlly) {
   bodyGroup.add(backDisc);
   overlayMeshes.push(backDisc);
 
-  return { backDisc, backDiscMat };
+  return { backDisc, backDiscMat, chestPlane };
 }
 
 function buildHeadBase(ctxParts, headGroup, charStyle) {

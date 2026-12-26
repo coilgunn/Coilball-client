@@ -183,6 +183,15 @@ export function spawnFireLaserUltimate(caster, aimAngle, evolved = false, lockAi
   spawnParticles(new THREE.Vector3(ox, oy, oz), 0xff6b00, 14);
   ctx.api.playSfx?.('ult_fire_charge', { pos: caster.pos, evolved, global: true });
 
+  caster.ultAnim = {
+    type: 'fire',
+    phase: 'charge',
+    elapsed: 0,
+    chargeDur: castDelay,
+    fireDur: FIRE_ULT_LINGER + 0.42,
+    evolved: !!evolved
+  };
+
   activeFireLasers.push({
     caster,
     casterId: caster.id,

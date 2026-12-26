@@ -258,6 +258,7 @@ export function applyMeshStealthAlpha(meshData, alpha) {
   const showOutline = clamped >= 0.92;
   if (meshData.outlineMat) meshData.outlineMat.visible = showOutline;
   if (meshData.outlineMesh) meshData.outlineMesh.visible = showOutline;
+  if (meshData.glbOutlineMat) meshData.glbOutlineMat.visible = showOutline;
 
   const mats = meshData.stealthMaterials;
   if (Array.isArray(mats)) {

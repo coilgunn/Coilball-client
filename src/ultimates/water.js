@@ -169,6 +169,12 @@ export function spawnWaterWaveUltimate(caster, aimAngle, evolvedOverride = null,
   spawnParticles(caster.pos, 0x38bdf8, 26);
   spawnParticles(caster.pos, 0xe0f2fe, 16);
   ctx.api.playSfx?.('ult_water_wave', { pos: caster.pos, evolved, global: true });
+  caster.ultAnim = {
+    type: 'water_wave',
+    evolved: !!evolved,
+    elapsed: 0,
+    duration: evolved ? 1.05 : 0.90
+  };
 
   const waveObj = {
     caster,
@@ -236,6 +242,11 @@ export function triggerWaterWavePull(caster) {
 
   spawnParticles(caster.pos, 0x0ea5e9, 24);
   ctx.api.playSfx?.('ult_water_pull', { pos: caster.pos, global: true });
+  caster.ultAnim = {
+    type: 'water_pull',
+    elapsed: 0,
+    duration: 0.65
+  };
   ctx.api.broadcastToast(
     pulledCount > 0
       ? `💧🔄 <strong>REFLUX MARIN !</strong> ${caster.role} ramène <strong>${pulledCount}</strong> joueuse(s) touchée(s) !`
