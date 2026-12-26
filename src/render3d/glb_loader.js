@@ -274,15 +274,16 @@ export function loadCharacterTemplate(role) {
 }
 
 function createOutlineSkinnedMaterial() {
-  const outlineMat = new THREE.MeshBasicMaterial({
-    color: 0x0f1020,
+  const outlineMat = new THREE.MeshToonMaterial({
+    color: 0x000000,
+    emissive: 0x0f1020,
     side: THREE.BackSide,
     skinning: true
   });
   outlineMat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
-      'vec3 transformed = vec3( position ) + normalize( objectNormal ) * 0.0038;'
+      'vec3 transformed = vec3( position ) + normalize( objectNormal ) * 0.0035;'
     );
   };
   return outlineMat;
@@ -333,7 +334,7 @@ export function instantiateRiggedCharacter(template, { team, role, gradientMap, 
   skinnedMesh.castShadow = true;
   skinnedMesh.receiveShadow = false;
   skinnedMesh.frustumCulled = false;
-  skinnedMesh.bind(skeleton);
+  skinnedMesh.bind(skeleton, new THREE.Matrix4());
 
   const outlineMat = createOutlineSkinnedMaterial();
   const outlineMesh = new THREE.SkinnedMesh(geometry, outlineMat);
@@ -356,7 +357,6 @@ export function instantiateRiggedCharacter(template, { team, role, gradientMap, 
 
   // Calcul des quaternions de repos en espace personnage (+Z avant, +Y haut, +X gauche)
   glbGroup.updateMatrixWorld(true);
-  const invGlbQ = glbGroup.quaternion.clone().invert();
   const tmpWorldQ = new THREE.Quaternion();
   const boneTable = {};
 
@@ -366,7 +366,7 @@ export function instantiateRiggedCharacter(template, { team, role, gradientMap, 
     const shortName = b.name.startsWith('mixamorig:') ? b.name.slice(10) : b.name;
     if (!TRACKED_BONES.includes(shortName)) continue;
     b.getWorldQuaternion(tmpWorldQ);
-    const restCharQ = invGlbQ.clone().multiply(tmpWorldQ);
+    const restCharQ = tmpWorldQ.clone();
     const invRestCharQ = restCharQ.clone().invert();
     boneTable[shortName] = {
       bone: b,

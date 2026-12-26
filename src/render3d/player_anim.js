@@ -17,12 +17,13 @@ function poseBone(rig, shortName, pitchX, yawY, rollZ, blend) {
   entry.bone.quaternion.slerp(_targetQ, blend);
 }
 
-function setHipsOffset(rig, dx, dy, dz, blend) {
+function setHipsOffset(rig, dxLeft, dyUp, dzFwd, blend) {
   const entry = rig.bones.Hips;
   if (!entry) return;
-  entry.bone.position.x = THREE.MathUtils.lerp(entry.bone.position.x, entry.restPos.x + dx, blend);
-  entry.bone.position.y = THREE.MathUtils.lerp(entry.bone.position.y, entry.restPos.y + dy, blend);
-  entry.bone.position.z = THREE.MathUtils.lerp(entry.bone.position.z, entry.restPos.z + dz, blend);
+  // glbGroup.rotation.y = -PI/2 maps GLB +X -> char +Z and GLB -Z -> char +X
+  entry.bone.position.x = THREE.MathUtils.lerp(entry.bone.position.x, entry.restPos.x + dzFwd, blend);
+  entry.bone.position.y = THREE.MathUtils.lerp(entry.bone.position.y, entry.restPos.y + dyUp, blend);
+  entry.bone.position.z = THREE.MathUtils.lerp(entry.bone.position.z, entry.restPos.z - dxLeft, blend);
 }
 
 export function buildUltimateFxMeshes(bodyGroup, regStealthMat) {
@@ -218,13 +219,13 @@ function applyFireKamePose(rig, anim, nowSec, b) {
     poseBone(rig, 'LeftFoot', -0.15, 0, 0, b);
     poseBone(rig, 'RightFoot', -0.35, 0, 0, b);
     // Les deux mains en coupe à la hanche droite
-    poseBone(rig, 'LeftArm', -0.28 + tremor, -0.95, -0.92, b);
-    poseBone(rig, 'LeftForeArm', -0.82, -0.35, 0, b);
-    poseBone(rig, 'RightArm', 0.42 - tremor, -0.28, 0.88, b);
-    poseBone(rig, 'RightForeArm', -0.98, 0.28, 0, b);
+    poseBone(rig, 'LeftArm', 0, -1.18, -0.58 + tremor, b);
+    poseBone(rig, 'LeftForeArm', 0, -0.65, -0.25, b);
+    poseBone(rig, 'RightArm', 0, -0.32, 0.78 - tremor, b);
+    poseBone(rig, 'RightForeArm', 0, -0.95, 0.25, b);
     return;
   }
-  // Phase 'fire' : projection explosive vers l'avant
+  // Phase 'fire' : projection explosive vers l'avant (+Z)
   const recoil = Math.sin(nowSec * 65) * 0.035;
   setHipsOffset(rig, 0, -0.055, -0.02, b);
   poseBone(rig, 'Spine', 0.22, 0, 0, b);
@@ -236,10 +237,10 @@ function applyFireKamePose(rig, anim, nowSec, b) {
   poseBone(rig, 'LeftLeg', 0.42, 0, 0, b);
   poseBone(rig, 'RightUpLeg', 0.36, -0.14, 0, b);
   poseBone(rig, 'RightLeg', 0.24, 0, 0, b);
-  poseBone(rig, 'LeftArm', -1.48 + recoil, -0.16, -0.12, b);
-  poseBone(rig, 'LeftForeArm', -0.08, 0, 0, b);
-  poseBone(rig, 'RightArm', -1.48 - recoil, 0.16, 0.12, b);
-  poseBone(rig, 'RightForeArm', -0.08, 0, 0, b);
+  poseBone(rig, 'LeftArm', 0, -1.36 + recoil, -0.18, b);
+  poseBone(rig, 'LeftForeArm', 0, -0.10, 0, b);
+  poseBone(rig, 'RightArm', 0, 1.36 - recoil, 0.18, b);
+  poseBone(rig, 'RightForeArm', 0, 0.10, 0, b);
 }
 
 function applyWaterBendPose(rig, anim, b) {
@@ -253,17 +254,17 @@ function applyWaterBendPose(rig, anim, b) {
   if (anim.type === 'water_pull') {
     if (prog < 0.30) {
       poseBone(rig, 'Spine', 0.14, 0, 0, b);
-      poseBone(rig, 'LeftArm', -1.35, 0.28, -0.18, b);
-      poseBone(rig, 'RightArm', -1.35, -0.28, 0.18, b);
-      poseBone(rig, 'LeftForeArm', -0.18, 0, 0, b);
-      poseBone(rig, 'RightForeArm', -0.18, 0, 0, b);
+      poseBone(rig, 'LeftArm', 0, -1.25, -0.12, b);
+      poseBone(rig, 'RightArm', 0, 1.25, 0.12, b);
+      poseBone(rig, 'LeftForeArm', 0, -0.18, 0, b);
+      poseBone(rig, 'RightForeArm', 0, 0.18, 0, b);
     } else {
       poseBone(rig, 'Spine', -0.22, 0, 0, b);
       poseBone(rig, 'Spine2', -0.10, 0, 0, b);
-      poseBone(rig, 'LeftArm', -0.42, 0.22, -0.68, b);
-      poseBone(rig, 'RightArm', -0.42, -0.22, 0.68, b);
-      poseBone(rig, 'LeftForeArm', -1.15, 0, 0, b);
-      poseBone(rig, 'RightForeArm', -1.15, 0, 0, b);
+      poseBone(rig, 'LeftArm', 0, -0.45, -0.62, b);
+      poseBone(rig, 'RightArm', 0, 0.45, 0.62, b);
+      poseBone(rig, 'LeftForeArm', 0, -1.05, 0, b);
+      poseBone(rig, 'RightForeArm', 0, 1.05, 0, b);
     }
     return;
   }
@@ -273,35 +274,35 @@ function applyWaterBendPose(rig, anim, b) {
     poseBone(rig, 'Spine', 0.08, 0.30, 0, b);
     poseBone(rig, 'Spine1', 0.04, 0.22, 0, b);
     poseBone(rig, 'Head', -0.04, -0.35, 0, b);
-    poseBone(rig, 'LeftArm', -0.35, 0.55, -0.72, b);
-    poseBone(rig, 'RightArm', -0.65, 0.35, 0.62, b);
-    poseBone(rig, 'LeftForeArm', -0.75, 0, 0, b);
-    poseBone(rig, 'RightForeArm', -0.65, 0, 0, b);
+    poseBone(rig, 'LeftArm', 0, -0.45, -0.55, b);
+    poseBone(rig, 'RightArm', 0, 0.65, 0.45, b);
+    poseBone(rig, 'LeftForeArm', 0, -0.72, 0, b);
+    poseBone(rig, 'RightForeArm', 0, 0.65, 0, b);
   } else if (prog < 0.72) {
     if (anim.evolved) {
       // Vague 360° évoluée : ouverture ample des deux bras comme pour fendre l'océan
       poseBone(rig, 'Spine', -0.08, 0, 0, b);
       poseBone(rig, 'Spine1', -0.06, 0, 0, b);
       poseBone(rig, 'Head', -0.10, 0, 0, b);
-      poseBone(rig, 'LeftArm', -0.18, -0.25, -0.12, b);
-      poseBone(rig, 'RightArm', -0.18, 0.25, 0.12, b);
-      poseBone(rig, 'LeftForeArm', -0.22, 0, 0, b);
-      poseBone(rig, 'RightForeArm', -0.22, 0, 0, b);
+      poseBone(rig, 'LeftArm', 0, -0.18, -0.08, b);
+      poseBone(rig, 'RightArm', 0, 0.18, 0.08, b);
+      poseBone(rig, 'LeftForeArm', 0, -0.18, 0, b);
+      poseBone(rig, 'RightForeArm', 0, 0.18, 0, b);
     } else {
       poseBone(rig, 'Spine', 0.22, -0.12, 0, b);
       poseBone(rig, 'Spine1', 0.10, -0.10, 0, b);
       poseBone(rig, 'Head', -0.14, 0.16, 0, b);
-      poseBone(rig, 'LeftArm', -1.42, 0.18, -0.18, b);
-      poseBone(rig, 'RightArm', -1.42, -0.18, 0.18, b);
-      poseBone(rig, 'LeftForeArm', -0.14, 0, 0, b);
-      poseBone(rig, 'RightForeArm', -0.14, 0, 0, b);
+      poseBone(rig, 'LeftArm', 0, -1.28, -0.12, b);
+      poseBone(rig, 'RightArm', 0, 1.28, 0.12, b);
+      poseBone(rig, 'LeftForeArm', 0, -0.14, 0, b);
+      poseBone(rig, 'RightForeArm', 0, 0.14, 0, b);
     }
   } else {
     poseBone(rig, 'Spine', 0.08, 0, 0, b);
-    poseBone(rig, 'LeftArm', -0.78, 0.22, -0.45, b);
-    poseBone(rig, 'RightArm', -0.78, -0.22, 0.45, b);
-    poseBone(rig, 'LeftForeArm', -0.35, 0, 0, b);
-    poseBone(rig, 'RightForeArm', -0.35, 0, 0, b);
+    poseBone(rig, 'LeftArm', 0, -0.85, -0.38, b);
+    poseBone(rig, 'RightArm', 0, 0.85, 0.38, b);
+    poseBone(rig, 'LeftForeArm', 0, -0.35, 0, b);
+    poseBone(rig, 'RightForeArm', 0, 0.35, 0, b);
   }
 }
 
@@ -389,10 +390,10 @@ function applyIdlePose(rig, nowSec, p, b) {
 }
 
 function applyCarryBallArms(rig, b) {
-  poseBone(rig, 'LeftArm', -0.95, 0.25, -0.58, b);
-  poseBone(rig, 'RightArm', -0.95, -0.25, 0.58, b);
-  poseBone(rig, 'LeftForeArm', -0.68, 0, 0, b);
-  poseBone(rig, 'RightForeArm', -0.68, 0, 0, b);
+  poseBone(rig, 'LeftArm', 0, -1.05, -0.48, b);
+  poseBone(rig, 'RightArm', 0, 1.05, 0.48, b);
+  poseBone(rig, 'LeftForeArm', 0, -0.35, 0, b);
+  poseBone(rig, 'RightForeArm', 0, 0.35, 0, b);
 }
 
 export function updateRiggedPlayerAnimation(p, isSlidePose, nowSec, dt, emitParticles = null) {
