@@ -58,6 +58,10 @@ class NetBinWriter {
   }
 }
 
+const MAX_WORLD_ROLES = 32;
+const MAX_WORLD_PLAYERS = 32;
+const MAX_WORLD_BALLS = 64;
+
 class NetBinReader {
   constructor(data) {
     if (data instanceof ArrayBuffer) {
@@ -73,9 +77,17 @@ class NetBinReader {
   i16() { const v = this.view.getInt16(this.pos, true); this.pos += 2; return v; }
   u16() { const v = this.view.getUint16(this.pos, true); this.pos += 2; return v; }
   u32() { const v = this.view.getUint32(this.pos, true); this.pos += 4; return v; }
-  f32() { const v = this.view.getFloat32(this.pos, true); this.pos += 4; return v; }
+  f32() {
+    const v = this.view.getFloat32(this.pos, true);
+    this.pos += 4;
+    if (!Number.isFinite(v)) throw new RangeError('Non-finite float in binary packet');
+    return v;
+  }
   str() {
     const len = this.u8v();
+    if (this.pos + len > this.view.byteLength) {
+      throw new RangeError('Truncated string in binary packet');
+    }
     const slice = this.u8.subarray(this.pos, this.pos + len);
     this.pos += len;
     if (netTextDecoder) return netTextDecoder.decode(slice);
@@ -85,7 +97,9 @@ class NetBinReader {
   }
   enumStr(list) {
     const idx = this.u8v();
-    return idx < 255 && idx < list.length ? list[idx] : this.str();
+    if (idx === 255) return this.str();
+    if (idx >= list.length) throw new RangeError('Invalid enum index in binary packet');
+    return list[idx];
   }
 }
 
@@ -308,16 +322,19 @@ function decodeWorldStatePacket(r, mapKeys) {
   const enemyPE = r.f32();
 
   const roleCount = r.u8v();
+  if (roleCount > MAX_WORLD_ROLES) throw new RangeError('Role count out of bounds');
   const roles = [];
   for (let i = 0; i < roleCount; i++) {
     roles.push({ id: r.str(), r: MP_ROLES[r.u8v()] || 'G' });
   }
 
   const pCount = r.u8v();
+  if (pCount > MAX_WORLD_PLAYERS) throw new RangeError('Player count out of bounds');
   const players = [];
   for (let i = 0; i < pCount; i++) players.push(decodeWorldPlayer(r));
 
   const bCount = r.u8v();
+  if (bCount > MAX_WORLD_BALLS) throw new RangeError('Ball count out of bounds');
   const balls = [];
   for (let i = 0; i < bCount; i++) balls.push(decodeWorldBall(r));
 

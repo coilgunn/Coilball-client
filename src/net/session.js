@@ -78,10 +78,15 @@ function resetMpSessionState() {
   mp.inputSeq = 0;
   mp.syncAccumulator = 0;
   mp.hostRetries = 0;
+  mp._lateSyncAt = {};
   mp.seenMsgIds.clear();
 }
 
 export function closeMultiplayerSession(notifyPeers = false) {
+  if (mp._wsFallbackTimerId) {
+    clearTimeout(mp._wsFallbackTimerId);
+    mp._wsFallbackTimerId = null;
+  }
   if (mp.joinTimeoutId) {
     clearTimeout(mp.joinTimeoutId);
     mp.joinTimeoutId = null;
@@ -151,6 +156,10 @@ function startPeerHostRoom(code, retryCount, restoreOpts) {
     return;
   }
   try {
+    if (mp.peer && !mp.peer.destroyed) {
+      tryNetOp(() => mp.peer.destroy());
+      mp.peer = null;
+    }
     const hostState = { opened: false, code, retryCount, restoreOpts };
     const peer = new Peer('coilball-room-' + code);
     mp.peer = peer;
@@ -231,6 +240,11 @@ export function hostRoom(retryCount = 0, restoreOpts = null) {
         mp.wsReady = false;
         mp.ws = null;
         mp.transport = 'local';
+        const now = performance.now();
+        if (!mp.memberLastHeard) mp.memberLastHeard = {};
+        mp.members.forEach((m) => {
+          if (m && m.peerId && m.peerId !== mp.myPeerId) mp.memberLastHeard[m.peerId] = now;
+        });
         updateTransportBadgeUI();
         updateLobbyUI('⚠️ Serveur déconnecté — bascule...');
         startPeerHost();
@@ -277,6 +291,10 @@ function startPeerJoinRoom(code) {
   if (typeof Peer === 'undefined') return;
   const onDisconnect = (label, toast) => handleClientDisconnect(code, label, toast);
   try {
+    if (mp.peer && !mp.peer.destroyed) {
+      tryNetOp(() => mp.peer.destroy());
+      mp.peer = null;
+    }
     const peer = new Peer();
     mp.peer = peer;
     startMpHeartbeat(peer);

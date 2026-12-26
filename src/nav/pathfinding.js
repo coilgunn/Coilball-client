@@ -8,26 +8,20 @@ import {
   navState,
   worldToGridX,
   worldToGridZ,
-  cellCenterX,
-  cellCenterZ,
   isCellWalkable
 } from './shared.js';
-import { syncDynamicObstaclesIfDirty, projectToNearestWalkable, hasGridLOS } from './grid.js';
+import { syncDynamicObstaclesIfDirty, projectToNearestWalkable, hasGridLOSNoSync } from './grid.js';
 
-function heapReset() {
-  navState.heapSize = 0;
-}
-
-function heapSiftUp(pos) {
-  const { heapNodes, heapF, heapPos } = navState;
+function heapSiftUp(heapNodes, heapF, heapPos, pos) {
   const node = heapNodes[pos];
   const f = heapF[pos];
   while (pos > 0) {
     const p = (pos - 1) >> 1;
-    if (heapF[p] <= f) break;
+    const pf = heapF[p];
+    if (pf <= f) break;
     const pNode = heapNodes[p];
     heapNodes[pos] = pNode;
-    heapF[pos] = heapF[p];
+    heapF[pos] = pf;
     heapPos[pNode] = pos;
     pos = p;
   }
@@ -36,8 +30,7 @@ function heapSiftUp(pos) {
   heapPos[node] = pos;
 }
 
-function heapSiftDown(pos) {
-  const { heapNodes, heapF, heapPos, heapSize } = navState;
+function heapSiftDown(heapNodes, heapF, heapPos, heapSize, pos) {
   const node = heapNodes[pos];
   const f = heapF[pos];
   const half = heapSize >> 1;
@@ -47,10 +40,11 @@ function heapSiftDown(pos) {
     if (right < heapSize && heapF[right] < heapF[child]) {
       child = right;
     }
-    if (heapF[child] >= f) break;
+    const cf = heapF[child];
+    if (cf >= f) break;
     const cNode = heapNodes[child];
     heapNodes[pos] = cNode;
-    heapF[pos] = heapF[child];
+    heapF[pos] = cf;
     heapPos[cNode] = pos;
     pos = child;
   }
@@ -59,58 +53,37 @@ function heapSiftDown(pos) {
   heapPos[node] = pos;
 }
 
-function heapPush(node, f) {
-  const { heapNodes, heapF, heapPos } = navState;
-  const pos = navState.heapSize++;
-  heapNodes[pos] = node;
-  heapF[pos] = f;
-  heapPos[node] = pos;
-  heapSiftUp(pos);
+let _rawCap = 512;
+let _rawX = new Float64Array(_rawCap);
+let _rawZ = new Float64Array(_rawCap);
+const _smoothIdx = [];
+
+function ensureRawCap(needed) {
+  if (needed <= _rawCap) return;
+  while (_rawCap < needed) _rawCap <<= 1;
+  _rawX = new Float64Array(_rawCap);
+  _rawZ = new Float64Array(_rawCap);
 }
 
-function heapUpdate(node, f) {
-  const { heapNodes, heapF, heapPos, heapSize } = navState;
-  const pos = heapPos[node];
-  if (pos < 0 || pos >= heapSize || heapNodes[pos] !== node) {
-    heapPush(node, f);
+function smoothPathLOSFlat(n) {
+  _smoothIdx.length = 0;
+  _smoothIdx.push(0);
+  if (n <= 1) return;
+  if (n === 2) {
+    _smoothIdx.push(1);
     return;
   }
-  const oldF = heapF[pos];
-  heapF[pos] = f;
-  if (f < oldF) heapSiftUp(pos);
-  else if (f > oldF) heapSiftDown(pos);
-}
-
-function heapPop() {
-  const { heapNodes, heapF, heapPos } = navState;
-  const top = heapNodes[0];
-  heapPos[top] = -1;
-  navState.heapSize--;
-  if (navState.heapSize > 0) {
-    const lastNode = heapNodes[navState.heapSize];
-    heapNodes[0] = lastNode;
-    heapF[0] = heapF[navState.heapSize];
-    heapPos[lastNode] = 0;
-    heapSiftDown(0);
-  }
-  return top;
-}
-
-function smoothPathLOS(rawPoints) {
-  const n = rawPoints.length;
-  if (n <= 2) return rawPoints;
-  const out = [rawPoints[0]];
   let anchor = 0;
   while (anchor < n - 1) {
     let furthest = anchor + 1;
-    const a = rawPoints[anchor];
-    while (furthest + 1 < n && hasGridLOS(a.x, a.z, rawPoints[furthest + 1].x, rawPoints[furthest + 1].z)) {
+    const ax = _rawX[anchor];
+    const az = _rawZ[anchor];
+    while (furthest + 1 < n && hasGridLOSNoSync(ax, az, _rawX[furthest + 1], _rawZ[furthest + 1])) {
       furthest++;
     }
-    out.push(rawPoints[furthest]);
+    _smoothIdx.push(furthest);
     anchor = furthest;
   }
-  return out;
 }
 
 function octileHeuristic(ax, az, gxGoal, gzGoal) {
@@ -167,7 +140,7 @@ function prepareAStarEndpoints(startX, startZ, goalX, goalZ) {
   }
 
   // Fast-path ligne droite sans A*
-  if (hasGridLOS(startWalkX, startWalkZ, projGoal.x, projGoal.z)) {
+  if (hasGridLOSNoSync(startWalkX, startWalkZ, projGoal.x, projGoal.z)) {
     if (startWasProjected && Math.hypot(startWalkX - startX, startWalkZ - startZ) > 0.35) {
       _astarReq.fastPath = [
         { x: startWalkX, z: startWalkZ, onCanopy: false },
@@ -196,7 +169,7 @@ function prepareAStarEndpoints(startX, startZ, goalX, goalZ) {
 
 function initAStarSearch() {
   const { sx, sz, gxGoal, gzGoal, startIdx } = _astarReq;
-  const { gScore, fScore, parentCell, openStamp, closedStamp } = navState;
+  const { gScore, fScore, parentCell, openStamp, closedStamp, heapNodes, heapF, heapPos } = navState;
   navState.searchStamp++;
   if (navState.searchStamp >= 65530) {
     openStamp.fill(0);
@@ -204,28 +177,55 @@ function initAStarSearch() {
     navState.searchStamp = 1;
   }
   const stamp = navState.searchStamp;
-  heapReset();
+  navState.heapSize = 1;
   const h0 = octileHeuristic(sx, sz, gxGoal, gzGoal);
   gScore[startIdx] = 0;
   fScore[startIdx] = h0;
   parentCell[startIdx] = -1;
   openStamp[startIdx] = stamp;
-  heapPush(startIdx, h0);
+  heapNodes[0] = startIdx;
+  heapF[0] = h0;
+  heapPos[startIdx] = 0;
   return h0;
 }
 
 function runAStarSearch(maxExpansions) {
   const h0 = initAStarSearch();
   const { gxGoal, gzGoal, startIdx, goalIdx } = _astarReq;
-  const { cols, rows, staticGrid, dynGrid, dynStamp, gScore, fScore, parentCell, openStamp, closedStamp } = navState;
+  const {
+    cols,
+    rows,
+    staticGrid,
+    dynGrid,
+    dynStamp,
+    gScore,
+    fScore,
+    parentCell,
+    openStamp,
+    closedStamp,
+    heapNodes,
+    heapF,
+    heapPos
+  } = navState;
   const stamp = navState.searchStamp;
+  let heapSize = navState.heapSize;
   let bestIdx = startIdx;
   let bestH = h0;
   let reached = false;
   let expansions = 0;
 
-  while (navState.heapSize > 0 && expansions < maxExpansions) {
-    const cur = heapPop();
+  while (heapSize > 0 && expansions < maxExpansions) {
+    const cur = heapNodes[0];
+    heapPos[cur] = -1;
+    heapSize--;
+    if (heapSize > 0) {
+      const lastNode = heapNodes[heapSize];
+      heapNodes[0] = lastNode;
+      heapF[0] = heapF[heapSize];
+      heapPos[lastNode] = 0;
+      heapSiftDown(heapNodes, heapF, heapPos, heapSize, 0);
+    }
+
     if (cur === goalIdx) {
       bestIdx = cur;
       reached = true;
@@ -237,50 +237,75 @@ function runAStarSearch(maxExpansions) {
 
     const cx = cur % cols;
     const cz = (cur - cx) / cols;
+    const rowOff = cur - cx;
     const curG = gScore[cur];
 
     for (let dir = 0; dir < 8; dir++) {
-      const nx = cx + NEIGHBOR_DX[dir];
-      const nz = cz + NEIGHBOR_DZ[dir];
+      const dx = NEIGHBOR_DX[dir];
+      const dz = NEIGHBOR_DZ[dir];
+      const nx = cx + dx;
+      const nz = cz + dz;
       if (nx < 0 || nx >= cols || nz < 0 || nz >= rows) continue;
 
-      const nIdx = nz * cols + nx;
+      const nRowOff = rowOff + dz * cols;
+      const nIdx = nRowOff + nx;
       if (closedStamp[nIdx] === stamp) continue;
-      if (staticGrid[nIdx] === 0 || dynGrid[nIdx] === dynStamp) continue;
+      const cell = staticGrid[nIdx];
+      if (cell === 0 || dynGrid[nIdx] === dynStamp) continue;
 
       // Prévention stricte du corner-cutting en diagonale
       if (dir >= 4) {
-        const adjA = cz * cols + nx;
-        const adjB = nz * cols + cx;
+        const adjA = rowOff + nx;
+        const adjB = nRowOff + cx;
         if (staticGrid[adjA] === 0 || dynGrid[adjA] === dynStamp || staticGrid[adjB] === 0 || dynGrid[adjB] === dynStamp) {
           continue;
         }
       }
 
-      const penalty = staticGrid[nIdx] === 2 ? NEAR_OBSTACLE_PENALTY : 0;
-      const tentativeG = curG + NEIGHBOR_COST[dir] + penalty;
+      const tentativeG = curG + NEIGHBOR_COST[dir] + (cell === 2 ? NEAR_OBSTACLE_PENALTY : 0);
 
       if (openStamp[nIdx] !== stamp) {
-        const h = octileHeuristic(nx, nz, gxGoal, gzGoal);
+        const adx = nx > gxGoal ? nx - gxGoal : gxGoal - nx;
+        const adz = nz > gzGoal ? nz - gzGoal : gzGoal - nz;
+        const h = adx > adz ? adx + OCTILE_D2_MINUS_D1 * adz : adz + OCTILE_D2_MINUS_D1 * adx;
+        const f = tentativeG + h;
         gScore[nIdx] = tentativeG;
-        fScore[nIdx] = tentativeG + h;
+        fScore[nIdx] = f;
         parentCell[nIdx] = cur;
         openStamp[nIdx] = stamp;
-        heapPush(nIdx, tentativeG + h);
+        const pos = heapSize++;
+        heapNodes[pos] = nIdx;
+        heapF[pos] = f;
+        heapPos[nIdx] = pos;
+        heapSiftUp(heapNodes, heapF, heapPos, pos);
         if (h < bestH) {
           bestH = h;
           bestIdx = nIdx;
         }
       } else if (tentativeG < gScore[nIdx]) {
         const h = fScore[nIdx] - gScore[nIdx];
+        const f = tentativeG + h;
         gScore[nIdx] = tentativeG;
-        fScore[nIdx] = tentativeG + h;
+        fScore[nIdx] = f;
         parentCell[nIdx] = cur;
-        heapUpdate(nIdx, tentativeG + h);
+        const pos = heapPos[nIdx];
+        if (pos < 0 || pos >= heapSize || heapNodes[pos] !== nIdx) {
+          const p = heapSize++;
+          heapNodes[p] = nIdx;
+          heapF[p] = f;
+          heapPos[nIdx] = p;
+          heapSiftUp(heapNodes, heapF, heapPos, p);
+        } else {
+          const oldF = heapF[pos];
+          heapF[pos] = f;
+          if (f < oldF) heapSiftUp(heapNodes, heapF, heapPos, pos);
+          else if (f > oldF) heapSiftDown(heapNodes, heapF, heapPos, heapSize, pos);
+        }
       }
     }
   }
 
+  navState.heapSize = heapSize;
   _astarRes.reached = reached;
   _astarRes.bestIdx = bestIdx;
 }
@@ -288,7 +313,7 @@ function runAStarSearch(maxExpansions) {
 function buildSmoothedAStarPath(startX, startZ) {
   const { startIdx, goalIdx, startWalkX, startWalkZ, startWasProjected, projGoalX, projGoalZ } = _astarReq;
   const { reached, bestIdx } = _astarRes;
-  const { cols, parentCell } = navState;
+  const { cols, originX, originZ, parentCell } = navState;
 
   _revIndices.length = 0;
   let trace = reached ? goalIdx : bestIdx;
@@ -297,25 +322,34 @@ function buildSmoothedAStarPath(startX, startZ) {
     trace = parentCell[trace];
   }
 
-  const rawPoints = [{ x: startWalkX, z: startWalkZ, onCanopy: false }];
-  for (let i = _revIndices.length - 1; i >= 0; i--) {
+  const revLen = _revIndices.length;
+  const rawLen = 1 + revLen;
+  ensureRawCap(rawLen);
+  _rawX[0] = startWalkX;
+  _rawZ[0] = startWalkZ;
+  let w = 1;
+  for (let i = revLen - 1; i >= 0; i--) {
     const idx = _revIndices[i];
     const gx = idx % cols;
     const gz = (idx - gx) / cols;
-    rawPoints.push({ x: cellCenterX(gx), z: cellCenterZ(gz), onCanopy: false });
+    _rawX[w] = originX + gx + 0.5;
+    _rawZ[w] = originZ + gz + 0.5;
+    w++;
   }
 
-  if (reached && rawPoints.length > 1) {
-    rawPoints[rawPoints.length - 1] = { x: projGoalX, z: projGoalZ, onCanopy: false };
+  if (reached && rawLen > 1) {
+    _rawX[rawLen - 1] = projGoalX;
+    _rawZ[rawLen - 1] = projGoalZ;
   }
 
-  const smoothed = smoothPathLOS(rawPoints);
+  smoothPathLOSFlat(rawLen);
 
   // Retirer le point d'ancrage de départ pour ne renvoyer que les waypoints à parcourir
   const result = [];
   const startOffset = startWasProjected && Math.hypot(startWalkX - startX, startWalkZ - startZ) > 0.45 ? 0 : 1;
-  for (let i = startOffset; i < smoothed.length; i++) {
-    result.push({ x: smoothed[i].x, z: smoothed[i].z, onCanopy: false });
+  for (let i = startOffset; i < _smoothIdx.length; i++) {
+    const rIdx = _smoothIdx[i];
+    result.push({ x: _rawX[rIdx], z: _rawZ[rIdx], onCanopy: false });
   }
 
   if (result.length === 0) {

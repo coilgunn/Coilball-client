@@ -133,7 +133,11 @@ function applySnapshotBalls(snapshot) {
     if (b.state !== 'carried') b.carrier = null;
     if (b.color !== sb.c) applyBallColor(b, sb.c);
     b.onCanopy = !!sb.oc;
-    b.vel.set(sb.vx || 0, sb.vy || 0, sb.vz || 0);
+    const vx = Number.isFinite(sb.vx) ? sb.vx : 0;
+    const vy = Number.isFinite(sb.vy) ? sb.vy : 0;
+    const vz = Number.isFinite(sb.vz) ? sb.vz : 0;
+    b.vel.set(vx, vy, vz);
+    if (!Number.isFinite(sb.x) || !Number.isFinite(sb.y) || !Number.isFinite(sb.z)) return;
     b.targetPos.set(sb.x, sb.y, sb.z);
     if (b.pos.distanceTo(b.targetPos) > 10 || b.state === 'scored') {
       b.pos.copy(b.targetPos);
@@ -150,7 +154,7 @@ function applySnapshotPlayerStatus(p, sp) {
   }
   if (p.state !== sp.st) dirty = true;
   p.state = sp.st;
-  const nextBall = sp.cb !== null ? balls.find((b) => b.id === sp.cb) : null;
+  const nextBall = sp.cb !== null && sp.cb !== undefined ? balls.find((b) => b.id === sp.cb) || null : null;
   if (p.carryingBall !== nextBall) dirty = true;
   p.carryingBall = nextBall;
   if (p.carryingBall) p.carryingBall.carrier = p;
@@ -218,36 +222,47 @@ function applySnapshotPlayerVision(p, sp) {
 }
 
 function applySnapshotPlayerPosition(p, sp) {
+  const hasFiniteFs = typeof sp.fs === 'number' && Number.isFinite(sp.fs);
+  const hasFiniteXZ = Number.isFinite(sp.x) && Number.isFinite(sp.z);
+  const sy = typeof sp.y === 'number' && Number.isFinite(sp.y) ? sp.y : 0;
   const isLocalControlled =
     p.team === state.myTeam && p.role === state.controlledRole && p.state === 'standing';
   if (isLocalControlled) {
-    const distErr = Math.hypot(p.pos.x - sp.x, p.pos.z - sp.z);
-    const maxTolerance =
-      p.dashTimer > 0 || p.padBoostTimer > 0 || p.leafUltTimer > 0 || p.isAirborne || p.isLaunching ? 30 : 14;
-    const forced = typeof sp.fs === 'number' && sp.fs !== (p.netForceSeqSeen || 0);
-    if (typeof sp.fs === 'number') p.netForceSeqSeen = sp.fs;
-    if (forced || distErr > maxTolerance) {
-      p.onCanopy = !!sp.oc;
-      p.pos.set(sp.x, typeof sp.y === 'number' ? sp.y : 0, sp.z);
+    const forced = hasFiniteFs && sp.fs !== (p.netForceSeqSeen || 0);
+    if (hasFiniteFs) p.netForceSeqSeen = sp.fs;
+    if (hasFiniteXZ) {
+      const distErr = Math.hypot(p.pos.x - sp.x, p.pos.z - sp.z);
+      const maxTolerance =
+        p.dashTimer > 0 || p.padBoostTimer > 0 || p.leafUltTimer > 0 || p.isAirborne || p.isLaunching ? 30 : 14;
+      if (forced || distErr > maxTolerance) {
+        p.onCanopy = !!sp.oc;
+        p.pos.set(sp.x, sy, sp.z);
+      }
     }
     p.targetPos.copy(p.pos);
     return;
   }
+  if (hasFiniteFs) p.netForceSeqSeen = sp.fs;
   p.onCanopy = !!sp.oc;
-  const sy = typeof sp.y === 'number' ? sp.y : 0;
+  if (!hasFiniteXZ) return;
   p.targetPos.set(sp.x, sy, sp.z);
-  p.targetFacingAngle = sp.a;
-  p.vel.set(sp.vx || 0, sp.vy || 0, sp.vz || 0);
+  if (Number.isFinite(sp.a)) p.targetFacingAngle = sp.a;
+  p.vel.set(
+    Number.isFinite(sp.vx) ? sp.vx : 0,
+    Number.isFinite(sp.vy) ? sp.vy : 0,
+    Number.isFinite(sp.vz) ? sp.vz : 0
+  );
   if (Math.hypot(p.pos.x - sp.x, p.pos.z - sp.z) > 10) {
     p.pos.set(sp.x, sy, sp.z);
-    p.facingAngle = sp.a;
+    if (Number.isFinite(sp.a)) p.facingAngle = sp.a;
   }
 }
 
 export function applyWorldStateFromHost(snapshot) {
   if (typeof snapshot.round === 'number' && snapshot.round !== state.round) return;
   if (typeof snapshot.seq === 'number') {
-    if (snapshot.seq < mp.lastHostWorldSeq) return;
+    if (!Number.isFinite(snapshot.seq)) return;
+    if (snapshot.seq < mp.lastHostWorldSeq || (mp.lastHostWorldSeq > 0 && snapshot.seq === mp.lastHostWorldSeq)) return;
     mp.lastHostWorldSeq = snapshot.seq;
   }
   if (snapshot.mapId && MONTREAL_MAPS[snapshot.mapId] && snapshot.mapId !== state.mapId) {
@@ -269,7 +284,7 @@ export function applyWorldStateFromHost(snapshot) {
 
   if (rosterDirty) updateRosterHUD();
   const anyRule1 = players.some((p) => p.state === 'rule1');
-  document.getElementById('rule1-alert').classList.toggle('hidden', !anyRule1);
+  document.getElementById('rule1-alert')?.classList.toggle('hidden', !anyRule1);
 }
 
 export function findRemoteInputForPlayer(p, now) {

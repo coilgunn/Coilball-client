@@ -1,7 +1,7 @@
 import { FIELD, state, ctx } from '../state.js';
 import { PARK_LANDMARKS } from './map_catalog.js';
 import { getTerrainY } from './terrain.js';
-import { rayToCapsuleDistance2D } from './geometry.js';
+import { rayToCapsuleDistance2D, distSqPointToSegment2D } from './geometry.js';
 import { VISION_SPEC, isElevatedObserver } from './los.js';
 import { CANOPY_SPEC, JUNGLE_OBSTACLES, JUNGLE_WALLS, JUNGLE_BUSHES, _visionRay, _rayState } from './shared.js';
 
@@ -128,6 +128,143 @@ function castVisionAgainstGroundObstacles(activeLeafWalls, activeToolWalls) {
   }
 }
 
+// Tampons réutilisés sans allocation pour le pré-filtrage spatial par origine (fillPlayerVisionPolygonFlat)
+const _nearTrunks = [];
+let _nearTrunkCount = 0;
+const _nearObs = [];
+let _nearObsCount = 0;
+const _nearWalls = [];
+const _nearWallEffR = [];
+const _nearWallMinDist = [];
+let _nearWallCount = 0;
+const _nearBushes = [];
+let _nearBushCount = 0;
+const _nearToolWalls = [];
+let _nearToolWallCount = 0;
+
+function prepareVisionObstacles(ox, oz, maxRange, activeToolWalls) {
+  _nearTrunkCount = 0;
+  const trunks = CANOPY_SPEC.trunks;
+  for (let i = 0; i < trunks.length; i++) {
+    const tr = trunks[i];
+    const r = tr.radius + 0.08;
+    const dx = tr.x - ox;
+    const dz = tr.z - oz;
+    const limit = maxRange + r;
+    if (dx * dx + dz * dz <= limit * limit) {
+      _nearTrunks[_nearTrunkCount++] = tr;
+    }
+  }
+
+  _nearObsCount = 0;
+  for (let i = 0; i < JUNGLE_OBSTACLES.length; i++) {
+    const obs = JUNGLE_OBSTACLES[i];
+    const r = obs.radius - 0.05;
+    const dx = obs.x - ox;
+    const dz = obs.z - oz;
+    const limit = maxRange + Math.max(0, r);
+    if (dx * dx + dz * dz <= limit * limit) {
+      _nearObs[_nearObsCount++] = obs;
+    }
+  }
+
+  _nearWallCount = 0;
+  for (let i = 0; i < JUNGLE_WALLS.length; i++) {
+    const w = JUNGLE_WALLS[i];
+    const effR = w.radius - 0.05;
+    const dSq = distSqPointToSegment2D(ox, oz, w.ax, w.az, w.bx, w.bz);
+    const limit = maxRange + Math.max(0, effR);
+    if (dSq <= limit * limit) {
+      const k = _nearWallCount++;
+      _nearWalls[k] = w;
+      _nearWallEffR[k] = effR;
+      _nearWallMinDist[k] = dSq <= effR * effR ? 0 : Math.sqrt(dSq) - effR;
+    }
+  }
+
+  _nearBushCount = 0;
+  for (let i = 0; i < JUNGLE_BUSHES.length; i++) {
+    const b = JUNGLE_BUSHES[i];
+    const dx = b.x - ox;
+    const dz = b.z - oz;
+    const dSq = dx * dx + dz * dz;
+    const inR = b.radius + 0.15;
+    if (dSq <= inR * inR) continue;
+    const limit = maxRange + b.radius * 0.9;
+    if (dSq <= limit * limit) {
+      _nearBushes[_nearBushCount++] = b;
+    }
+  }
+
+  _nearToolWallCount = 0;
+  for (let i = 0; i < activeToolWalls.length; i++) {
+    const tw = activeToolWalls[i];
+    const dSq = distSqPointToSegment2D(ox, oz, tw.ax, tw.az, tw.bx, tw.bz);
+    const limit = maxRange + 0.45;
+    if (dSq <= limit * limit) {
+      _nearToolWalls[_nearToolWallCount++] = tw;
+    }
+  }
+}
+
+function castVisionAgainstPreparedGround(activeLeafWalls) {
+  for (let i = 0; i < _nearTrunkCount; i++) {
+    const tr = _nearTrunks[i];
+    castCircleHit(tr.x, tr.z, tr.radius + 0.08, 0.2);
+  }
+  for (let i = 0; i < _nearObsCount; i++) {
+    const obs = _nearObs[i];
+    castCircleHit(obs.x, obs.z, obs.radius - 0.05, 0.2);
+  }
+  _visionRay.ox = _rayState.ox;
+  _visionRay.oz = _rayState.oz;
+  _visionRay.dirX = _rayState.dirX;
+  _visionRay.dirZ = _rayState.dirZ;
+  for (let i = 0; i < _nearWallCount; i++) {
+    if (_nearWallMinDist[i] >= _rayState.minDist) continue;
+    const w = _nearWalls[i];
+    _rayState.minDist = rayToCapsuleDistance2D(_visionRay, w, _nearWallEffR[i], _rayState.minDist, 0.2);
+  }
+  for (let i = 0; i < _nearBushCount; i++) {
+    const b = _nearBushes[i];
+    castCircleHit(b.x, b.z, b.radius * 0.9, 0.2);
+  }
+  castRayAgainstLeafWalls(activeLeafWalls, false);
+  for (let w = 0; w < _nearToolWallCount; w++) {
+    const tw = _nearToolWalls[w];
+    for (let s = 0; s < 5; s++) {
+      const u = 0.1 + s * 0.2;
+      castCircleHit(tw.ax + (tw.bx - tw.ax) * u, tw.az + (tw.bz - tw.az) * u, 0.45, 0.2);
+    }
+  }
+}
+
+function castVisionRay2DPrepared(ox, oy, oz, dirX, dirZ, maxLen, activeMapId, activeLeafWalls, isCanopyObs) {
+  let minDist = maxLen;
+  const halfW = FIELD.width / 2;
+  const halfD = FIELD.depth / 2;
+
+  if (dirX > 1e-5) minDist = Math.min(minDist, (halfW - ox) / dirX);
+  else if (dirX < -1e-5) minDist = Math.min(minDist, (-halfW - ox) / dirX);
+  if (dirZ > 1e-5) minDist = Math.min(minDist, (halfD - oz) / dirZ);
+  else if (dirZ < -1e-5) minDist = Math.min(minDist, (-halfD - oz) / dirZ);
+
+  _rayState.ox = ox;
+  _rayState.oz = oz;
+  _rayState.dirX = dirX;
+  _rayState.dirZ = dirZ;
+  _rayState.minDist = minDist;
+
+  castVisionAgainstLandmarks(oy, activeMapId);
+  castRayAgainstLeafWalls(activeLeafWalls, true);
+
+  if (!isCanopyObs) {
+    castVisionAgainstPreparedGround(activeLeafWalls);
+  }
+
+  return Math.max(0.5, _rayState.minDist);
+}
+
 export function castVisionRay2D(ox, oy, oz, dirX, dirZ, maxLen) {
   const activeLeafWalls = ctx.entities.activeLeafWalls || [];
   const activeToolWalls = ctx.entities.activeToolWalls || [];
@@ -171,13 +308,21 @@ export function fillPlayerVisionPolygonFlat(p, coneSteps, backSteps, outXY) {
       : VISION_SPEC.groundRange;
   const fovHalf = VISION_SPEC.fovHalfAngle;
   const prox = p.state === 'sitting' ? 4.5 : VISION_SPEC.proximityRadius;
+  const activeLeafWalls = ctx.entities.activeLeafWalls || [];
+  const activeToolWalls = ctx.entities.activeToolWalls || [];
+  const activeMapId = typeof state !== 'undefined' && state ? state.mapId : 'classic';
+  const isCanopyObs = !!(CANOPY_SPEC.hasCanopy && oy >= 3.8);
+
+  if (!isCanopyObs) {
+    prepareVisionObstacles(ox, oz, maxRange, activeToolWalls);
+  }
 
   let count = 0;
   for (let i = 0; i <= coneSteps; i++) {
     const ang = facing - fovHalf + (i / coneSteps) * (fovHalf * 2);
     const dx = Math.sin(ang);
     const dz = Math.cos(ang);
-    const d = castVisionRay2D(ox, oy, oz, dx, dz, maxRange);
+    const d = castVisionRay2DPrepared(ox, oy, oz, dx, dz, maxRange, activeMapId, activeLeafWalls, isCanopyObs);
     outXY[count * 2] = ox + dx * d;
     outXY[count * 2 + 1] = oz + dz * d;
     count++;
@@ -188,7 +333,7 @@ export function fillPlayerVisionPolygonFlat(p, coneSteps, backSteps, outXY) {
     const ang = facing + fovHalf + (i / backSteps) * backArc;
     const dx = Math.sin(ang);
     const dz = Math.cos(ang);
-    const d = castVisionRay2D(ox, oy, oz, dx, dz, prox);
+    const d = castVisionRay2DPrepared(ox, oy, oz, dx, dz, prox, activeMapId, activeLeafWalls, isCanopyObs);
     outXY[count * 2] = ox + dx * d;
     outXY[count * 2 + 1] = oz + dz * d;
     count++;

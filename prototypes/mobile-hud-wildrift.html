@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Coilball — Prototype HUD Mobile Wild Rift (3 Variantes)</title>
+  <style>
+    :root {
+      --bg-dark: rgba(15, 23, 42, 0.88);
+      --bg-panel: rgba(30, 41, 59, 0.94);
+      --border-light: rgba(255, 255, 255, 0.16);
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --accent-gold: #f59e0b;
+      --accent-gold-hover: #d97706;
+      --color-green: #22c55e;
+      --color-red: #ef4444;
+      --color-blue: #3b82f6;
+      --team-ally: #fef08a;
+      --team-enemy: #c084fc;
+      --elem-color: #ef4444;
+      --elem-glow: rgba(239, 68, 68, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090e1a;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP PROTOTYPE CONTROL BAR */
+    #proto-toolbar {
+      flex: 0 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      padding: 8px 14px;
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid var(--border-light);
+      z-index: 50;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .proto-btn {
+      appearance: none;
+      border: 1px solid var(--border-light);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .proto-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+    }
+
+    .proto-btn:active {
+      transform: scale(0.96);
+    }
+
+    .proto-btn.active {
+      background: var(--accent-gold);
+      color: #0f172a;
+      border-color: #fbbf24;
+      font-weight: 700;
+    }
+
+    .proto-btn.elem-fire.active { background: var(--color-red); color: #fff; border-color: #fca5a5; }
+    .proto-btn.elem-leaf.active { background: var(--color-green); color: #052e16; border-color: #86efac; }
+    .proto-btn.elem-water.active { background: var(--color-blue); color: #fff; border-color: #93c5fd; }
+
+    /* STAGE & PHONE FRAME */
+    #stage-wrap {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+      position: relative;
+      background: radial-gradient(circle at 50% 45%, #16223a 0%, #090e1a 78%);
+    }
+
+    #phone-frame {
+      position: relative;
+      width: min(860px, 100%);
+      height: min(410px, 100%);
+      aspect-ratio: 844 / 390;
+      background: #0f172a;
+      border-radius: 28px;
+      border: 3px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      touch-action: none;
+      transition: width 0.25s ease, height 0.25s ease, aspect-ratio 0.25s ease;
+    }
+
+    #phone-frame.portrait {
+      width: min(390px, 100%);
+      height: min(780px, 100%);
+      aspect-ratio: 390 / 844;
+    }
+
+    #arena-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* HUD OVERLAY */
+    #hud-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    /* TOP SCOREBOARD & STATUS */
+    #hud-top-bar {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-dark);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-light);
+      padding: 5px 14px;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+    }
+
+    .score-pill {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+    .score-ally { color: var(--team-ally); }
+    .score-enemy { color: var(--team-enemy); }
+    .score-sep { color: var(--text-muted); font-size: 11px; }
+
+    .elem-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--elem-color);
+      color: var(--text-main);
+    }
+
+    /* MINIMAP */
+    #hud-minimap-wrap {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      z-index: 15;
+    }
+
+    #minimap-canvas {
+      width: 116px;
+      height: 76px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-light);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.18s, transform 0.18s;
+    }
+
+    #phone-frame.portrait #minimap-canvas {
+      width: 96px;
+      height: 64px;
+    }
+
+    #minimap-canvas.collapsed {
+      display: none;
+    }
+
+    #btn-minimap-toggle {
+      display: none;
+      appearance: none;
+      border: 1px solid var(--border-light);
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    [data-variant="B"] #btn-minimap-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* ROLE SELECTOR (G / C / D) */
+    #role-bar {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      display: flex;
+      gap: 5px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-light);
+      padding: 4px;
+      border-radius: 12px;
+      z-index: 15;
+    }
+
+    .role-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 800;
+      width: 32px;
+      height: 30px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .role-btn.active {
+      background: var(--team-ally);
+      color: #0f172a;
+      box-shadow: 0 2px 8px rgba(254, 240, 138, 0.35);
+    }
+
+    /* Variant B: Lateral pill on left edge */
+    [data-variant="B"] #role-bar {
+      top: 50%;
+      right: auto;
+      left: 10px;
+      transform: translateY(-55%);
+      flex-direction: column;
+      border-radius: 999px;
+      padding: 5px 4px;
+    }
+
+    /* Variant C: WCAG >= 48px touch targets */
+    [data-variant="C"] .role-btn {
+      width: 48px;
+      height: 48px;
+      font-size: 14px;
+    }
+
+    [data-variant="C"] #role-bar {
+      border-radius: 16px;
+      padding: 4px;
+    }
+
+    /* TOP-RIGHT QUICK ACTIONS (Shop, Quick-Cast) */
+    #quick-pills {
+      position: absolute;
+      top: 52px;
+      right: 12px;
+      display: flex;
+      gap: 6px;
+      z-index: 15;
+    }
+
+    #phone-frame.portrait #quick-pills {
+      top: 50px;
+    }
+
+    [data-variant="C"] #quick-pills,
+    #phone-frame.portrait[data-variant="C"] #quick-pills {
+      top: 76px;
+    }
+
+    .hud-pill-btn {
+      appearance: none;
+      border: 1px solid var(--border-light);
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      backdrop-filter: blur(6px);
+    }
+
+    .hud-pill-btn.active {
+      background: var(--accent-gold);
+      color: #0f172a;
+      border-color: #fbbf24;
+    }
+
+    [data-variant="C"] .hud-pill-btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 8px 14px;
+      font-size: 13px;
+    }
+
+    [data-variant="B"] #btn-quickcast-toggle {
+      display: inline-flex;
+    }
+    #btn-quickcast-toggle {
+      display: none;
+    }
+
+    /* CANCEL ZONE (Wild Rift top-right drag-to-cancel) */
+    #cancel-zone {
+      position: absolute;
+      top: 96px;
+      right: 18px;
+      width: 82px;
+      height: 54px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px dashed rgba(248, 113, 113, 0.45);
+      color: #fca5a5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      opacity: 0;
+      transform: scale(0.9);
+      pointer-events: none;
+      transition: opacity 0.14s, transform 0.14s, background 0.14s, border-color 0.14s;
+      z-index: 25;
+    }
+
+    #cancel-zone.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #cancel-zone.armed {
+      background: rgba(239, 68, 68, 0.92);
+      border-style: solid;
+      border-color: #fecaca;
+      color: #fff;
+      transform: scale(1.08);
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.65);
+    }
+
+    /* LEFT MOVEMENT JOYSTICK */
+    #joy-zone {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 44%;
+      height: 62%;
+      z-index: 12;
+    }
+
+    #joy-base {
+      position: absolute;
+      left: 34px;
+      bottom: 26px;
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.42);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.15s;
+    }
+
+    #phone-frame.portrait #joy-base {
+      left: 20px;
+      bottom: 28px;
+      width: 108px;
+      height: 108px;
+    }
+
+    #joy-knob {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #f8fafc, #94a3b8);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+
+    /* RIGHT ABILITY CLUSTER (3 VARIANTS) */
+    #ability-cluster {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      width: 240px;
+      height: 225px;
+      z-index: 16;
+    }
+
+    #phone-frame.portrait #ability-cluster {
+      right: 10px;
+      bottom: 18px;
+      width: 215px;
+      height: 210px;
+    }
+
+    .skill-btn {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 23, 42, 0.84);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      transition: transform 0.08s, border-color 0.12s, box-shadow 0.12s;
+      overflow: visible;
+    }
+
+    .skill-btn:active,
+    .skill-btn.aiming {
+      transform: scale(0.94);
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.55);
+    }
+
+    .skill-btn.cancel-armed {
+      border-color: var(--color-red);
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.7);
+    }
+
+    .skill-icon {
+      font-size: 18px;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .skill-label {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-top: 2px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* Radial Cooldown SVG Overlay */
+    .cd-svg {
+      position: absolute;
+      inset: -3px;
+      width: calc(100% + 6px);
+      height: calc(100% + 6px);
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+
+    .cd-track {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.08);
+      stroke-width: 3.5;
+    }
+
+    .cd-progress {
+      fill: none;
+      stroke: var(--accent-gold);
+      stroke-width: 3.5;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.06s linear;
+    }
+
+    .cd-timer {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.74);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 900;
+      color: #fff;
+      pointer-events: none;
+    }
+
+    .skill-btn.on-cooldown .cd-timer {
+      display: flex;
+    }
+
+    /* Charge bar on Action button */
+    #action-charge-arc {
+      position: absolute;
+      bottom: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 54px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-light);
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #action-charge-arc.visible { opacity: 1; }
+    #action-charge-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #facc15, #f97316);
+    }
+
+    /* ELEMENTAL ULT STYLING */
+    #btn-ult {
+      border-color: var(--elem-color);
+      box-shadow: 0 0 16px var(--elem-glow);
+    }
+    #btn-ult .cd-progress {
+      stroke: var(--elem-color);
+    }
+
+    /* --- VARIANTE A: WILD RIFT CLASSIQUE (Ergonomic Arc) --- */
+    [data-variant="A"] #btn-action { width: 76px; height: 76px; right: 6px; bottom: 8px; }
+    [data-variant="A"] #btn-action .skill-icon { font-size: 24px; }
+    [data-variant="A"] #btn-jump   { width: 46px; height: 46px; right: 98px; bottom: 8px; }
+    [data-variant="A"] #btn-dash   { width: 54px; height: 54px; right: 94px; bottom: 68px; }
+    [data-variant="A"] #btn-parry  { width: 52px; height: 52px; right: 62px; bottom: 132px; }
+    [data-variant="A"] #btn-ult    { width: 62px; height: 62px; right: 4px; bottom: 146px; }
+
+    /* --- VARIANTE B: CLUSTER COMPACT & QUICK-CAST --- */
+    [data-variant="B"] #btn-action { width: 68px; height: 68px; right: 8px; bottom: 8px; }
+    [data-variant="B"] #btn-jump   { width: 44px; height: 44px; right: 84px; bottom: 8px; }
+    [data-variant="B"] #btn-dash   { width: 48px; height: 48px; right: 82px; bottom: 60px; }
+    [data-variant="B"] #btn-parry  { width: 48px; height: 48px; right: 32px; bottom: 88px; }
+    [data-variant="B"] #btn-ult    { width: 56px; height: 56px; right: 6px; bottom: 142px; }
+
+    /* --- VARIANTE C: CONFORT TACTILE >= 48px & HAUT CONTRASTE --- */
+    [data-variant="C"] .skill-btn {
+      border-width: 3px;
+      border-color: rgba(255, 255, 255, 0.52);
+      background: rgba(15, 23, 42, 0.94);
+    }
+    [data-variant="C"] .cd-track { stroke: rgba(255, 255, 255, 0.22); stroke-width: 4.5; }
+    [data-variant="C"] .cd-progress { stroke-width: 4.5; }
+    [data-variant="C"] #btn-action { width: 80px; height: 80px; right: 6px; bottom: 8px; }
+    [data-variant="C"] #btn-action .skill-icon { font-size: 25px; }
+    [data-variant="C"] #btn-jump   { width: 50px; height: 50px; right: 102px; bottom: 8px; }
+    [data-variant="C"] #btn-dash   { width: 56px; height: 56px; right: 100px; bottom: 72px; }
+    [data-variant="C"] #btn-parry  { width: 54px; height: 54px; right: 68px; bottom: 142px; }
+    [data-variant="C"] #btn-ult    { width: 64px; height: 64px; right: 4px; bottom: 152px; }
+
+    /* DRAG-AIM RING */
+    #mob-aim-ring {
+      position: absolute;
+      width: 112px;
+      height: 112px;
+      margin-left: -56px;
+      margin-top: -56px;
+      border-radius: 50%;
+      border: 2px solid rgba(245, 158, 11, 0.72);
+      background: rgba(15, 23, 42, 0.35);
+      pointer-events: none;
+      z-index: 22;
+      display: none;
+    }
+
+    #mob-aim-ring.visible { display: block; }
+    #mob-aim-ring.cancel-armed {
+      border-color: var(--color-red);
+      background: rgba(239, 68, 68, 0.18);
+    }
+
+    #mob-aim-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 26px;
+      height: 26px;
+      margin-left: -13px;
+      margin-top: -13px;
+      border-radius: 50%;
+      background: var(--accent-gold);
+      border: 2px solid #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    #mob-aim-ring.cancel-armed #mob-aim-knob {
+      background: var(--color-red);
+    }
+
+    /* BOTTOM-SHEET MAGASIN (Non-obstructive) */
+    #shop-sheet {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translate(-50%, 105%);
+      width: min(440px, 92%);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-bottom: none;
+      border-radius: 18px 18px 0 0;
+      padding: 10px 14px 14px;
+      box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.65);
+      z-index: 30;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: auto;
+    }
+
+    #shop-sheet.open {
+      transform: translate(-50%, 0);
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .sheet-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent-gold);
+    }
+
+    .sheet-close {
+      appearance: none;
+      border: 1px solid var(--border-light);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-main);
+      border-radius: 8px;
+      min-width: 36px;
+      min-height: 32px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    [data-variant="C"] .sheet-close {
+      min-width: 48px;
+      min-height: 48px;
+    }
+
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .shop-item {
+      appearance: none;
+      border: 1px solid var(--border-light);
+      background: rgba(15, 23, 42, 0.75);
+      color: var(--text-main);
+      border-radius: 12px;
+      padding: 8px 6px;
+      min-height: 52px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .shop-item.bought {
+      border-color: var(--color-green);
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+
+    /* TOAST FEEDBACK */
+    #hud-toast {
+      position: absolute;
+      top: 48px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--accent-gold);
+      color: var(--text-main);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s;
+      z-index: 40;
+      white-space: nowrap;
+    }
+    #hud-toast.visible { opacity: 1; }
+  </style>
+</head>
+<body data-variant="A">
+
+  <!-- TOP PROTOTYPE CONTROLS -->
+  <header id="proto-toolbar">
+    <div class="toolbar-group">
+      <span class="toolbar-label">Variante</span>
+      <button class="proto-btn active" data-set-variant="A">A · Wild Rift Classique</button>
+      <button class="proto-btn" data-set-variant="B">B · Cluster &amp; Quick-Cast</button>
+      <button class="proto-btn" data-set-variant="C">C · Confort ≥48px &amp; Sheet</button>
+    </div>
+
+    <div class="toolbar-group">
+      <span class="toolbar-label">Élément</span>
+      <button class="proto-btn elem-fire active" data-set-elem="fire">🔥 Feu</button>
+      <button class="proto-btn elem-leaf" data-set-elem="leaf">🍃 Feuille</button>
+      <button class="proto-btn elem-water" data-set-elem="water">💧 Eau</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="proto-btn" id="btn-orientation">📱 Mode : Paysage</button>
+      <button class="proto-btn" id="btn-reset-ball">⚽ Reset Ballon</button>
+    </div>
+  </header>
+
+  <!-- PHONE SIMULATOR STAGE -->
+  <main id="stage-wrap">
+    <div id="phone-frame">
+      <canvas id="arena-canvas"></canvas>
+
+      <div id="hud-overlay">
+        <!-- TOP SCOREBOARD -->
+        <div id="hud-top-bar">
+          <span class="score-pill score-ally" id="score-ally">0</span>
+          <span class="score-sep">VS</span>
+          <span class="score-pill score-enemy" id="score-enemy">0</span>
+          <span class="elem-badge" id="hud-elem-badge">🔥 Feu</span>
+        </div>
+
+        <!-- MINIMAP -->
+        <div id="hud-minimap-wrap" class="hud-interactive">
+          <button id="btn-minimap-toggle" type="button">🗺️ Map</button>
+          <canvas id="minimap-canvas" width="116" height="76"></canvas>
+        </div>
+
+        <!-- ROLE SELECTOR G / C / D -->
+        <div id="role-bar" class="hud-interactive">
+          <button class="role-btn" data-role="G" type="button">G</button>
+          <button class="role-btn active" data-role="C" type="button">C</button>
+          <button class="role-btn" data-role="D" type="button">D</button>
+        </div>
+
+        <!-- QUICK PILLS (SHOP / QUICK-CAST) -->
+        <div id="quick-pills" class="hud-interactive">
+          <button id="btn-quickcast-toggle" class="hud-pill-btn active" type="button">⚡ Quick-Cast</button>
+          <button id="btn-shop-toggle" class="hud-pill-btn" type="button">🛒 Magasin</button>
+        </div>
+
+        <!-- DRAG-TO-CANCEL ZONE -->
+        <div id="cancel-zone">
+          <span>✕</span>
+          <span>Annuler</span>
+        </div>
+
+        <!-- LEFT FLOATING/SEMI-FLOATING JOYSTICK -->
+        <div id="joy-zone" class="hud-interactive">
+          <div id="joy-base">
+            <div id="joy-knob"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT ABILITY CLUSTER -->
+        <div id="ability-cluster" class="hud-interactive">
+          <button id="btn-action" class="skill-btn" data-skill="action" type="button">
+            <svg class="cd-svg" viewBox="0 0 100 100"><circle class="cd-track" cx="50" cy="50" r="46"/><circle class="cd-progress" cx="50" cy="50" r="46"/></svg>
+            <span class="skill-icon" id="action-icon">⚽</span>
+            <span class="skill-label" id="action-label">Passe</span>
+            <div id="action-charge-arc"><div id="action-charge-fill"></div></div>
+            <div class="cd-timer"></div>
+          </button>
+
+          <button id="btn-dash" class="skill-btn" data-skill="dash" type="button">
+            <svg class="cd-svg" viewBox="0 0 100 100"><circle class="cd-track" cx="50" cy="50" r="46"/><circle class="cd-progress" cx="50" cy="50" r="46"/></svg>
+            <span class="skill-icon">💨</span>
+            <span class="skill-label">Dash</span>
+            <div class="cd-timer"></div>
+          </button>
+
+          <button id="btn-parry" class="skill-btn" data-skill="parry" type="button">
+            <svg class="cd-svg" viewBox="0 0 100 100"><circle class="cd-track" cx="50" cy="50" r="46"/><circle class="cd-progress" cx="50" cy="50" r="46"/></svg>
+            <span class="skill-icon">🛡️</span>
+            <span class="skill-label">Parade</span>
+            <div class="cd-timer"></div>
+          </button>
+
+          <button id="btn-jump" class="skill-btn" data-skill="jump" type="button">
+            <svg class="cd-svg" viewBox="0 0 100 100"><circle class="cd-track" cx="50" cy="50" r="46"/><circle class="cd-progress" cx="50" cy="50" r="46"/></svg>
+            <span class="skill-icon">⬆️</span>
+            <span class="skill-label">Saut</span>
+            <div class="cd-timer"></div>
+          </button>
+
+          <button id="btn-ult" class="skill-btn" data-skill="ult" type="button">
+            <svg class="cd-svg" viewBox="0 0 100 100"><circle class="cd-track" cx="50" cy="50" r="46"/><circle class="cd-progress" cx="50" cy="50" r="46"/></svg>
+            <span class="skill-icon" id="ult-icon">🔥</span>
+            <span class="skill-label">Ultime</span>
+            <div class="cd-timer"></div>
+          </button>
+        </div>
+
+        <!-- AIM RING -->
+        <div id="mob-aim-ring"><div id="mob-aim-knob"></div></div>
+
+        <!-- BOTTOM-SHEET MAGASIN -->
+        <section id="shop-sheet" aria-label="Magasin rapide">
+          <div class="sheet-header">
+            <span class="sheet-title">🛒 Prépa &amp; Améliorations Rapides</span>
+            <button id="btn-shop-close" class="sheet-close" type="button">✕</button>
+          </div>
+          <div class="shop-grid">
+            <button class="shop-item" data-upgrade="dashPlus" type="button">
+              <span>💨 Dash+</span>
+              <span>Portée +35%</span>
+            </button>
+            <button class="shop-item" data-upgrade="parryPlus" type="button">
+              <span>🛡️ Parade+</span>
+              <span>CD -30%</span>
+            </button>
+            <button class="shop-item" data-upgrade="elemEcho" type="button">
+              <span id="shop-elem-label">🔥 Écho Feu</span>
+              <span>CD Ultime -25%</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- TOAST -->
+        <div id="hud-toast"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const ELEMENTS = {
+        fire:  { label: '🔥 Feu',     icon: '🔥', color: '#ef4444', glow: 'rgba(239, 68, 68, 0.45)', cd: 7.0 },
+        leaf:  { label: '🍃 Feuille', icon: '🍃', color: '#22c55e', glow: 'rgba(34, 197, 94, 0.45)', cd: 6.5 },
+        water: { label: '💧 Eau',     icon: '💧', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.45)', cd: 7.5 }
+      };
+
+      const state = {
+        variant: 'A',
+        portrait: false,
+        element: 'fire',
+        role: 'C',
+        quickCast: true,
+        minimapCollapsed: false,
+        shopOpen: false,
+        upgrades: { dashPlus: false, parryPlus: false, elemEcho: false },
+        score: { ally: 0, enemy: 0 },
+
+        joy: { ptrId: null, nx: 0, ny: 0, originX: 0, originY: 0 },
+        aim: {
+          activeSkill: null,
+          ptrId: null,
+          centerX: 0,
+          centerY: 0,
+          startX: 0,
+          startY: 0,
+          mode: 'idle', // 'idle' | 'pressed' | 'aiming'
+          angle: 0,
+          cancelled: false,
+          charge: 0,
+          holdTimer: null
+        },
+
+        cooldowns: {
+          action: { rem: 0, max: 1.2 },
+          dash:   { rem: 0, max: 3.5 },
+          parry:  { rem: 0, max: 4.5 },
+          jump:   { rem: 0, max: 1.6 },
+          ult:    { rem: 0, max: 7.0 }
+        },
+
+        arena: { w: 844, h: 390 },
+        player: {
+          x: 260, y: 195, vx: 0, vy: 0, r: 16,
+          facing: 0,
+          carrying: false,
+          dashTimer: 0,
+          jumpTimer: 0,
+          parryTimer: 0
+        },
+        ball: { x: 422, y: 195, vx: 0, vy: 0, r: 10 },
+        bots: [
+          { x: 220, y: 95,  team: 'ally',  role: 'G', phase: 0.4 },
+          { x: 230, y: 295, team: 'ally',  role: 'D', phase: 2.1 },
+          { x: 610, y: 120, team: 'enemy', role: 'G', phase: 1.1 },
+          { x: 600, y: 270, team: 'enemy', role: 'D', phase: 3.4 }
+        ],
+        fx: []
+      };
+
+      const phoneFrame = document.getElementById('phone-frame');
+      const arenaCanvas = document.getElementById('arena-canvas');
+      const ctx = arenaCanvas.getContext('2d');
+      const minimapCanvas = document.getElementById('minimap-canvas');
+      const mctx = minimapCanvas.getContext('2d');
+
+      const joyZone = document.getElementById('joy-zone');
+      const joyBase = document.getElementById('joy-base');
+      const joyKnob = document.getElementById('joy-knob');
+      const aimRing = document.getElementById('mob-aim-ring');
+      const aimKnob = document.getElementById('mob-aim-knob');
+      const cancelZone = document.getElementById('cancel-zone');
+      const shopSheet = document.getElementById('shop-sheet');
+      const chargeArc = document.getElementById('action-charge-arc');
+      const chargeFill = document.getElementById('action-charge-fill');
+      const toastEl = document.getElementById('hud-toast');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 1500);
+      }
+
+      /* --- TOP TOOLBAR CONTROLS --- */
+      document.querySelectorAll('[data-set-variant]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.variant = btn.dataset.setVariant;
+          document.body.dataset.variant = state.variant;
+          document.querySelectorAll('[data-set-variant]').forEach((b) => b.classList.toggle('active', b === btn));
+          if (state.variant !== 'B') {
+            state.minimapCollapsed = false;
+            minimapCanvas.classList.remove('collapsed');
+          }
+          showToast(`Variante ${state.variant} activée`);
+        });
+      });
+
+      function applyElement(elemKey) {
+        state.element = elemKey;
+        const meta = ELEMENTS[elemKey];
+        document.documentElement.style.setProperty('--elem-color', meta.color);
+        document.documentElement.style.setProperty('--elem-glow', meta.glow);
+        document.getElementById('hud-elem-badge').textContent = meta.label;
+        document.getElementById('ult-icon').textContent = meta.icon;
+        document.getElementById('shop-elem-label').textContent = `${meta.icon} Écho`;
+        state.cooldowns.ult.max = meta.cd * (state.upgrades.elemEcho ? 0.75 : 1);
+        document.querySelectorAll('[data-set-elem]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.setElem === elemKey);
+        });
+      }
+
+      document.querySelectorAll('[data-set-elem]').forEach((btn) => {
+        btn.addEventListener('click', () => applyElement(btn.dataset.setElem));
+      });
+
+      document.getElementById('btn-orientation').addEventListener('click', (e) => {
+        state.portrait = !state.portrait;
+        phoneFrame.classList.toggle('portrait', state.portrait);
+        e.currentTarget.textContent = state.portrait ? '📱 Mode : Portrait' : '📱 Mode : Paysage';
+        setTimeout(resizeArenaCanvas, 260);
+      });
+
+      document.getElementById('btn-reset-ball').addEventListener('click', () => {
+        state.player.carrying = false;
+        state.ball.x = state.arena.w * 0.5;
+        state.ball.y = state.arena.h * 0.5;
+        state.ball.vx = 0;
+        state.ball.vy = 0;
+        showToast('⚽ Ballon replacé au centre');
+      });
+
+      /* --- HUD PILLS (ROLE, MINIMAP, QUICK-CAST, SHOP) --- */
+      document.querySelectorAll('#role-bar .role-btn').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          state.role = btn.dataset.role;
+          document.querySelectorAll('#role-bar .role-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          showToast(`Rôle ${state.role} sélectionné`);
+        });
+      });
+
+      document.getElementById('btn-minimap-toggle').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.minimapCollapsed = !state.minimapCollapsed;
+        minimapCanvas.classList.toggle('collapsed', state.minimapCollapsed);
+      });
+
+      document.getElementById('btn-quickcast-toggle').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.quickCast = !state.quickCast;
+        e.currentTarget.classList.toggle('active', state.quickCast);
+        e.currentTarget.textContent = state.quickCast ? '⚡ Quick-Cast' : '🎯 Drag-Aim';
+        showToast(state.quickCast ? '⚡ Quick-Cast activé' : '🎯 Drag-Aim activé');
+      });
+
+      function setShopOpen(open) {
+        state.shopOpen = open;
+        shopSheet.classList.toggle('open', open);
+        document.getElementById('btn-shop-toggle').classList.toggle('active', open);
+      }
+
+      document.getElementById('btn-shop-toggle').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setShopOpen(!state.shopOpen);
+      });
+
+      document.getElementById('btn-shop-close').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setShopOpen(false);
+      });
+
+      document.querySelectorAll('.shop-item').forEach((item) => {
+        item.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = item.dataset.upgrade;
+          state.upgrades[key] = !state.upgrades[key];
+          item.classList.toggle('bought', state.upgrades[key]);
+          if (key === 'parryPlus') {
+            state.cooldowns.parry.max = state.upgrades.parryPlus ? 3.1 : 4.5;
+          } else if (key === 'elemEcho') {
+            state.cooldowns.ult.max = ELEMENTS[state.element].cd * (state.upgrades.elemEcho ? 0.75 : 1);
+          }
+          showToast(state.upgrades[key] ? `✅ Amélioration activée` : `Amélioration retirée`);
+        });
+      });
+
+      /* --- LEFT JOYSTICK (FLOATING IN VARIANT A, SEMI-FIXED IN B/C) --- */
+      function resetJoystick() {
+        state.joy.ptrId = null;
+        state.joy.nx = 0;
+        state.joy.ny = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+        if (state.variant === 'A') {
+          joyBase.style.left = '';
+          joyBase.style.bottom = '';
+          joyBase.style.top = '';
+        }
+      }
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.42;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+        state.joy.nx = Math.abs(dx / maxR) < 0.12 ? 0 : dx / maxR;
+        state.joy.ny = Math.abs(dy / maxR) < 0.12 ? 0 : dy / maxR;
+      }
+
+      joyZone.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.joy.ptrId !== null) return;
+        state.joy.ptrId = e.pointerId;
+        try { joyZone.setPointerCapture(e.pointerId); } catch (_) {}
+
+        if (state.variant === 'A') {
+          const zRect = joyZone.getBoundingClientRect();
+          const baseW = joyBase.offsetWidth;
+          const clampedX = Math.max(baseW * 0.5 + 8, Math.min(zRect.width - baseW * 0.5 - 8, e.clientX - zRect.left));
+          const clampedY = Math.max(baseW * 0.5 + 8, Math.min(zRect.height - baseW * 0.5 - 8, e.clientY - zRect.top));
+          joyBase.style.left = `${(clampedX - baseW * 0.5).toFixed(1)}px`;
+          joyBase.style.top = `${(clampedY - baseW * 0.5).toFixed(1)}px`;
+          joyBase.style.bottom = 'auto';
+        }
+        updateJoystick(e.clientX, e.clientY);
+      });
+
+      joyZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== state.joy.ptrId) return;
+        e.preventDefault();
+        updateJoystick(e.clientX, e.clientY);
+      });
+
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((evt) => {
+        joyZone.addEventListener(evt, (e) => {
+          if (e.pointerId === state.joy.ptrId) resetJoystick();
+        });
+      });
+
+      /* --- ABILITIES & WILD RIFT DRAG-AIM + CANCEL ZONE --- */
+      function spawnRingFx(x, y, color, maxR) {
+        state.fx.push({ type: 'ring', x, y, color, r: 8, maxR, life: 0.35, maxLife: 0.35 });
+      }
+
+      function computeAutoAimAngle() {
+        if (Math.hypot(state.joy.nx, state.joy.ny) > 0.15) {
+          return Math.atan2(state.joy.ny, state.joy.nx);
+        }
+        return state.player.facing;
+      }
+
+      function executeSkill(skill, angle, chargeRatio) {
+        const cd = state.cooldowns[skill];
+        if (!cd || cd.rem > 0) return;
+
+        const p = state.player;
+        const b = state.ball;
+
+        if (skill === 'action') {
+          if (p.carrying) {
+            p.carrying = false;
+            const speed = 340 + chargeRatio * 240;
+            b.x = p.x + Math.cos(angle) * (p.r + b.r + 4);
+            b.y = p.y + Math.sin(angle) * (p.r + b.r + 4);
+            b.vx = Math.cos(angle) * speed;
+            b.vy = Math.sin(angle) * speed;
+            spawnRingFx(b.x, b.y, '#facc15', 34);
+            showToast(chargeRatio > 0.5 ? '⚡ Passe chargée !' : '⚽ Passe !');
+          } else {
+            p.facing = angle;
+            spawnRingFx(p.x + Math.cos(angle) * 28, p.y + Math.sin(angle) * 28, '#f8fafc', 26);
+            if (Math.hypot(b.x - p.x, b.y - p.y) < 42) {
+              p.carrying = true;
+              showToast('🧲 Ballon capté !');
+            }
+          }
+          cd.rem = 0.7;
+          cd.max = 0.7;
+        } else if (skill === 'dash') {
+          const distMult = state.upgrades.dashPlus ? 1.35 : 1.0;
+          p.facing = angle;
+          p.vx = Math.cos(angle) * 520 * distMult;
+          p.vy = Math.sin(angle) * 520 * distMult;
+          p.dashTimer = 0.18;
+          spawnRingFx(p.x, p.y, '#38bdf8', 38);
+          cd.rem = cd.max;
+        } else if (skill === 'parry') {
+          p.parryTimer = 0.9;
+          spawnRingFx(p.x, p.y, '#a78bfa', 44);
+          showToast('🛡️ Parade active');
+          cd.rem = cd.max;
+        } else if (skill === 'jump') {
+          p.jumpTimer = 0.42;
+          spawnRingFx(p.x, p.y, '#cbd5e1', 30);
+          cd.rem = cd.max;
+        } else if (skill === 'ult') {
+          const meta = ELEMENTS[state.element];
+          p.facing = angle;
+          spawnRingFx(p.x + Math.cos(angle) * 55, p.y + Math.sin(angle) * 55, meta.color, 64);
+          state.fx.push({
+            type: 'beam',
+            x: p.x,
+            y: p.y,
+            angle,
+            color: meta.color,
+            life: 0.42,
+            maxLife: 0.42
+          });
+          showToast(`${meta.label} déclenché !`);
+          cd.rem = cd.max;
+        }
+      }
+
+      function clearAimUI() {
+        clearTimeout(state.aim.holdTimer);
+        state.aim.holdTimer = null;
+        state.aim.activeSkill = null;
+        state.aim.ptrId = null;
+        state.aim.mode = 'idle';
+        state.aim.cancelled = false;
+        state.aim.charge = 0;
+        aimRing.classList.remove('visible', 'cancel-armed');
+        cancelZone.classList.remove('visible', 'armed');
+        chargeArc.classList.remove('visible');
+        document.querySelectorAll('.skill-btn').forEach((b) => b.classList.remove('aiming', 'cancel-armed'));
+      }
+
+      function enterAimingUI(btn) {
+        if (state.aim.mode === 'aiming') return;
+        state.aim.mode = 'aiming';
+        const frameRect = phoneFrame.getBoundingClientRect();
+        aimRing.style.left = `${(state.aim.centerX - frameRect.left).toFixed(1)}px`;
+        aimRing.style.top = `${(state.aim.centerY - frameRect.top).toFixed(1)}px`;
+        aimRing.classList.add('visible');
+        aimKnob.style.transform = 'translate(0px, 0px)';
+        cancelZone.classList.add('visible');
+        btn.classList.add('aiming');
+      }
+
+      document.querySelectorAll('.skill-btn').forEach((btn) => {
+        const skill = btn.dataset.skill;
+        const supportsAim = skill === 'action' || skill === 'dash' || skill === 'ult';
+
+        btn.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (state.cooldowns[skill].rem > 0) {
+            showToast(`⏳ Recharge (${state.cooldowns[skill].rem.toFixed(1)}s)`);
+            return;
+          }
+
+          // Instant tap abilities (parry, jump) or Quick-Cast in Variant B
+          if (!supportsAim || (state.variant === 'B' && state.quickCast && skill !== 'action')) {
+            executeSkill(skill, computeAutoAimAngle(), 0);
+            return;
+          }
+
+          if (state.aim.activeSkill) return;
+          const rect = btn.getBoundingClientRect();
+          state.aim.activeSkill = skill;
+          state.aim.ptrId = e.pointerId;
+          state.aim.centerX = rect.left + rect.width * 0.5;
+          state.aim.centerY = rect.top + rect.height * 0.5;
+          state.aim.startX = e.clientX;
+          state.aim.startY = e.clientY;
+          state.aim.mode = 'pressed';
+          state.aim.angle = computeAutoAimAngle();
+          state.aim.cancelled = false;
+          state.aim.charge = 0;
+
+          try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+
+          if (skill === 'action' && state.player.carrying) {
+            chargeArc.classList.add('visible');
+          }
+
+          state.aim.holdTimer = setTimeout(() => {
+            if (state.aim.activeSkill === skill) enterAimingUI(btn);
+          }, 140);
+        });
+
+        btn.addEventListener('pointermove', (e) => {
+          if (state.aim.activeSkill !== skill || e.pointerId !== state.aim.ptrId) return;
+          e.preventDefault();
+          const dx = e.clientX - state.aim.centerX;
+          const dy = e.clientY - state.aim.centerY;
+          const dist = Math.hypot(dx, dy);
+
+          if (state.aim.mode === 'pressed' && Math.hypot(e.clientX - state.aim.startX, e.clientY - state.aim.startY) > 12) {
+            clearTimeout(state.aim.holdTimer);
+            enterAimingUI(btn);
+          }
+
+          if (state.aim.mode === 'aiming') {
+            const maxR = 44;
+            const clampScale = dist > maxR ? maxR / dist : 1;
+            aimKnob.style.transform = `translate(${(dx * clampScale).toFixed(1)}px, ${(dy * clampScale).toFixed(1)}px)`;
+            if (dist > 8) {
+              state.aim.angle = Math.atan2(dy, dx);
+            }
+
+            // Check if pointer is inside Cancel Zone
+            const czRect = cancelZone.getBoundingClientRect();
+            const inCancel =
+              e.clientX >= czRect.left - 10 &&
+              e.clientX <= czRect.right + 10 &&
+              e.clientY >= czRect.top - 10 &&
+              e.clientY <= czRect.bottom + 10;
+
+            state.aim.cancelled = inCancel;
+            cancelZone.classList.toggle('armed', inCancel);
+            aimRing.classList.toggle('cancel-armed', inCancel);
+            btn.classList.toggle('cancel-armed', inCancel);
+          }
+        });
+
+        const finishAim = (e) => {
+          if (state.aim.activeSkill !== skill || e.pointerId !== state.aim.ptrId) return;
+          const cancelled = state.aim.cancelled;
+          const angle = state.aim.angle;
+          const charge = state.aim.charge;
+          clearAimUI();
+          if (cancelled) {
+            showToast('✕ Visée annulée');
+          } else {
+            executeSkill(skill, angle, charge);
+          }
+        };
+
+        btn.addEventListener('pointerup', finishAim);
+        btn.addEventListener('pointercancel', () => {
+          if (state.aim.activeSkill === skill) clearAimUI();
+        });
+      });
+
+      /* --- ARENA & MINIMAP RENDERING + PHYSICS LOOP --- */
+      function resizeArenaCanvas() {
+        const rect = phoneFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        arenaCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+        arenaCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        state.arena.w = rect.width;
+        state.arena.h = rect.height;
+        state.player.x = Math.max(24, Math.min(rect.width - 24, state.player.x));
+        state.player.y = Math.max(24, Math.min(rect.height - 24, state.player.y));
+        state.ball.x = Math.max(16, Math.min(rect.width - 16, state.ball.x));
+        state.ball.y = Math.max(16, Math.min(rect.height - 16, state.ball.y));
+      }
+
+      window.addEventListener('resize', resizeArenaCanvas);
+      resizeArenaCanvas();
+
+      function updateCooldownUI() {
+        const circumference = 2 * Math.PI * 46;
+        document.querySelectorAll('.skill-btn').forEach((btn) => {
+          const skill = btn.dataset.skill;
+          const cd = state.cooldowns[skill];
+          const prog = btn.querySelector('.cd-progress');
+          const timerEl = btn.querySelector('.cd-timer');
+          if (prog) {
+            prog.style.strokeDasharray = circumference.toFixed(1);
+            const ratio = cd.rem > 0 ? cd.rem / cd.max : 0;
+            prog.style.strokeDashoffset = (circumference * (1 - ratio)).toFixed(1);
+          }
+          btn.classList.toggle('on-cooldown', cd.rem > 0);
+          if (timerEl && cd.rem > 0) {
+            timerEl.textContent = cd.rem >= 1 ? Math.ceil(cd.rem) : cd.rem.toFixed(1);
+          }
+        });
+      }
+
+      let lastTs = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+
+        const W = state.arena.w;
+        const H = state.arena.h;
+        const p = state.player;
+        const b = state.ball;
+
+        // Cooldowns & Charge
+        Object.values(state.cooldowns).forEach((cd) => {
+          if (cd.rem > 0) cd.rem = Math.max(0, cd.rem - dt);
+        });
+        if (state.aim.activeSkill === 'action' && p.carrying) {
+          state.aim.charge = Math.min(1, state.aim.charge + dt * 1.1);
+          chargeFill.style.width = `${(state.aim.charge * 100).toFixed(0)}%`;
+        }
+
+        // Player Movement
+        if (p.dashTimer > 0) {
+          p.dashTimer = Math.max(0, p.dashTimer - dt);
+        } else {
+          const speed = 195;
+          p.vx = state.joy.nx * speed;
+          p.vy = state.joy.ny * speed;
+          if (Math.hypot(p.vx, p.vy) > 10) {
+            p.facing = Math.atan2(p.vy, p.vx);
+          }
+        }
+        p.x = Math.max(24, Math.min(W - 24, p.x + p.vx * dt));
+        p.y = Math.max(24, Math.min(H - 24, p.y + p.vy * dt));
+        if (p.jumpTimer > 0) p.jumpTimer = Math.max(0, p.jumpTimer - dt);
+        if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
+
+        // Bots gentle patrol
+        state.bots.forEach((bot) => {
+          bot.phase += dt * 1.1;
+          const baseX = bot.team === 'ally' ? W * 0.24 : W * 0.76;
+          const baseY = bot.role === 'G' ? H * 0.28 : H * 0.72;
+          bot.x = baseX + Math.cos(bot.phase) * 26;
+          bot.y = baseY + Math.sin(bot.phase * 1.3) * 22;
+        });
+
+        // Ball Physics
+        if (p.carrying) {
+          b.x = p.x + Math.cos(p.facing) * (p.r + b.r + 2);
+          b.y = p.y + Math.sin(p.facing) * (p.r + b.r + 2);
+          b.vx = 0;
+          b.vy = 0;
+        } else {
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.vx *= Math.pow(0.22, dt);
+          b.vy *= Math.pow(0.22, dt);
+
+          const goalTop = H * 0.36;
+          const goalBot = H * 0.64;
+          if (b.y > goalTop && b.y < goalBot) {
+            if (b.x <= 18) {
+              state.score.enemy += 1;
+              document.getElementById('score-enemy').textContent = state.score.enemy;
+              spawnRingFx(20, b.y, '#c084fc', 55);
+              b.x = W * 0.5; b.y = H * 0.5; b.vx = 0; b.vy = 0;
+              showToast('💜 But adverse !');
+            } else if (b.x >= W - 18) {
+              state.score.ally += 1;
+              document.getElementById('score-ally').textContent = state.score.ally;
+              spawnRingFx(W - 20, b.y, '#fef08a', 55);
+              b.x = W * 0.5; b.y = H * 0.5; b.vx = 0; b.vy = 0;
+              showToast('💛 But allié !');
+            }
+          }
+
+          if (b.x < 16 || b.x > W - 16) { b.vx *= -0.75; b.x = Math.max(16, Math.min(W - 16, b.x)); }
+          if (b.y < 16 || b.y > H - 16) { b.vy *= -0.75; b.y = Math.max(16, Math.min(H - 16, b.y)); }
+
+          if (Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r + 3 && Math.hypot(b.vx, b.vy) < 220) {
+            p.carrying = true;
+          }
+        }
+
+        // Update UI & Draw Arena
+        updateCooldownUI();
+        drawArena(W, H, dt);
+        drawMinimap(W, H);
+        requestAnimationFrame(tick);
+      }
+
+      function drawArena(W, H, dt) {
+        ctx.clearRect(0, 0, W, H);
+
+        // Field turf
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#0f2922');
+        grad.addColorStop(0.5, '#13352b');
+        grad.addColorStop(1, '#0f2922');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Arena lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(14, 14, W - 28, H - 28);
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5, 14);
+        ctx.lineTo(W * 0.5, H - 14);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(W * 0.5, H * 0.5, Math.min(W, H) * 0.16, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Goals
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
+        ctx.fillRect(6, H * 0.36, 12, H * 0.28);
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.25)';
+        ctx.fillRect(W - 18, H * 0.36, 12, H * 0.28);
+
+        // Aim preview on arena
+        if (state.aim.mode === 'aiming') {
+          const p = state.player;
+          const isCancel = state.aim.cancelled;
+          const col = isCancel ? '#ef4444' : (state.aim.activeSkill === 'ult' ? ELEMENTS[state.element].color : '#facc15');
+          const len = state.aim.activeSkill === 'ult' ? 140 : 105;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(state.aim.angle);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4;
+          if (isCancel) ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.moveTo(16, 0);
+          ctx.lineTo(len, 0);
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(len + 10, 0);
+          ctx.lineTo(len - 4, -7);
+          ctx.lineTo(len - 4, 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Bots
+        state.bots.forEach((bot) => {
+          ctx.beginPath();
+          ctx.arc(bot.x, bot.y, 13, 0, Math.PI * 2);
+          ctx.fillStyle = bot.team === 'ally' ? 'rgba(254, 240, 138, 0.72)' : 'rgba(192, 132, 252, 0.72)';
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(bot.role, bot.x, bot.y);
+        });
+
+        // Player
+        const p = state.player;
+        const jumpScale = p.jumpTimer > 0 ? 1 + Math.sin((p.jumpTimer / 0.42) * Math.PI) * 0.35 : 1;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(jumpScale, jumpScale);
+
+        if (p.parryTimer > 0) {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.r + 8, 0, Math.PI * 2);
+          ctx.strokeStyle = '#a78bfa';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = ELEMENTS[state.element].color;
+        ctx.stroke();
+
+        // Facing indicator
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.role, 0, 0.5);
+        ctx.restore();
+
+        // Ball
+        const b = state.ball;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = ELEMENTS[state.element].color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+
+        // FX
+        for (let i = state.fx.length - 1; i >= 0; i--) {
+          const f = state.fx[i];
+          f.life -= dt;
+          if (f.life <= 0) { state.fx.splice(i, 1); continue; }
+          const t = 1 - f.life / f.maxLife;
+          ctx.save();
+          ctx.globalAlpha = 1 - t;
+          if (f.type === 'ring') {
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r + (f.maxR - f.r) * t, 0, Math.PI * 2);
+            ctx.strokeStyle = f.color;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+          } else if (f.type === 'beam') {
+            ctx.translate(f.x, f.y);
+            ctx.rotate(f.angle);
+            ctx.fillStyle = f.color;
+            ctx.fillRect(14, -10, 140 * t, 20);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawMinimap(W, H) {
+        if (state.minimapCollapsed) return;
+        const mw = minimapCanvas.width;
+        const mh = minimapCanvas.height;
+        mctx.clearRect(0, 0, mw, mh);
+        mctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        mctx.fillRect(0, 0, mw, mh);
+        mctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+        mctx.strokeRect(2, 2, mw - 4, mh - 4);
+
+        const sx = mw / W;
+        const sy = mh / H;
+        state.bots.forEach((bot) => {
+          mctx.fillStyle = bot.team === 'ally' ? '#fef08a' : '#c084fc';
+          mctx.beginPath();
+          mctx.arc(bot.x * sx, bot.y * sy, 2.5, 0, Math.PI * 2);
+          mctx.fill();
+        });
+
+        mctx.fillStyle = '#22c55e';
+        mctx.beginPath();
+        mctx.arc(state.player.x * sx, state.player.y * sy, 3.5, 0, Math.PI * 2);
+        mctx.fill();
+
+        mctx.fillStyle = '#fff';
+        mctx.beginPath();
+        mctx.arc(state.ball.x * sx, state.ball.y * sy, 2.5, 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      applyElement('fire');
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

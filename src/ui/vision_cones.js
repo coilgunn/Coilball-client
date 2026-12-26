@@ -1,6 +1,8 @@
-import { state } from '../state.js';
+import { state, ctx } from '../state.js';
 import { players, scene } from '../render3d.js';
 import { fillPlayerVisionPolygonFlat, getTerrainY } from '../world.js';
+import { getNavVersion } from '../nav.js';
+import { activeLeafWalls } from '../ultimates.js';
 import {
   THREE,
   AERIAL_CONE_PROFILE_HIGH,
@@ -9,6 +11,30 @@ import {
   aerialConeXY,
   uiState
 } from './shared.js';
+
+function computeDynamicVisionSig() {
+  let sig = (Math.imul(getNavVersion(), 131) + Math.imul(activeLeafWalls.length, 17)) | 0;
+  const toolWalls = ctx.entities.activeToolWalls;
+  if (toolWalls && toolWalls.length > 0) {
+    sig = (Math.imul(sig, 31) + toolWalls.length) | 0;
+    for (let i = 0; i < toolWalls.length; i++) {
+      const tw = toolWalls[i];
+      if (!tw) continue;
+      sig = (Math.imul(sig, 31) + ((tw.ax * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + ((tw.az * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + ((tw.bx * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + ((tw.bz * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + (tw.onCanopy ? 1 : 0)) | 0;
+    }
+  }
+  for (let i = 0; i < activeLeafWalls.length; i++) {
+    const w = activeLeafWalls[i];
+    if (!w) continue;
+    const flags = (w.phase === 'grown' ? 2 : 1) | (w.evolved ? 4 : 0);
+    sig = (Math.imul(sig, 31) + flags + (w.nodes ? Math.imul(w.nodes.length, 7) : 0)) | 0;
+  }
+  return sig;
+}
 
 function createConeFillMesh(idx, team, rays, rings) {
   const vertCount = 1 + rays * rings;
@@ -174,6 +200,8 @@ export function updateAerialVisionCones3D() {
   uiState.aerialConeFrameCounter = (uiState.aerialConeFrameCounter + 1) % 2;
   const rebuildThisFrame = !isLowSpec || uiState.aerialConeFrameCounter === 1;
   const visionMode = state.minimapVisionMode || 'both';
+  const dynSig = computeDynamicVisionSig();
+  const mapId = state.mapId || 'classic';
 
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
@@ -191,6 +219,26 @@ export function updateAerialVisionCones3D() {
       entry.root.visible = true;
       continue;
     }
+    const px = p.pos.x;
+    const py = p.pos.y;
+    const pz = p.pos.z;
+    const ang = p.facingAngle || 0;
+    const pState = p.state;
+    const onCanopy = !!p.onCanopy;
+    if (
+      entry.hasGeometryData &&
+      entry.lastX === px &&
+      entry.lastY === py &&
+      entry.lastZ === pz &&
+      entry.lastAng === ang &&
+      entry.lastState === pState &&
+      entry.lastCanopy === onCanopy &&
+      entry.lastMapId === mapId &&
+      entry.lastDynSig === dynSig
+    ) {
+      entry.root.visible = true;
+      continue;
+    }
     const count = fillPlayerVisionPolygonFlat(p, profile.steps, profile.backSteps, aerialConeXY);
     if (count !== entry.rays) {
       entry.root.visible = false;
@@ -198,6 +246,14 @@ export function updateAerialVisionCones3D() {
     }
     entry.root.visible = true;
     writeAerialConeVertices(entry, p, 0.20 + i * 0.036);
+    entry.lastX = px;
+    entry.lastY = py;
+    entry.lastZ = pz;
+    entry.lastAng = ang;
+    entry.lastState = pState;
+    entry.lastCanopy = onCanopy;
+    entry.lastMapId = mapId;
+    entry.lastDynSig = dynSig;
   }
   for (let i = players.length; i < aerialConePool.length; i++) {
     if (aerialConePool[i]) aerialConePool[i].root.visible = false;

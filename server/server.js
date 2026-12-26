@@ -323,6 +323,10 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'WS_JOIN_OPEN') {
       const code = String(msg.code || '').replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase();
       const peerId = String(msg.peerId || '').slice(0, 64);
+      if (code.length < 4 || !peerId) {
+        sendJson(ws, { type: 'WS_ERROR', reason: 'Code de salon ou peerId invalide.' });
+        return;
+      }
       const room = rooms.get(code);
       if (!room || !room.host || room.host.readyState !== WebSocket.OPEN) {
         sendJson(ws, { type: 'WS_ROOM_NOT_FOUND', code });

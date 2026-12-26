@@ -257,22 +257,35 @@ export function projectToNearestWalkable(x, z, fromX = NaN, fromZ = NaN) {
   return { x: clampedX, z: clampedZ, gx: gx0, gz: gz0, projected: true };
 }
 
-export function hasGridLOS(x0, z0, x1, z1) {
-  syncDynamicObstaclesIfDirty();
+export function hasGridLOSNoSync(x0, z0, x1, z1) {
+  const { cols, rows, originX, originZ, staticGrid, dynGrid, dynStamp } = navState;
+  if (cols <= 0 || rows <= 0) return false;
+  const maxCol = cols - 1;
+  const maxRow = rows - 1;
 
-  let gx = worldToGridX(x0);
-  let gz = worldToGridZ(z0);
-  const gx1 = worldToGridX(x1);
-  const gz1 = worldToGridZ(z1);
+  let fx0 = (x0 - originX) / NAV_CELL_SIZE;
+  let fz0 = (z0 - originZ) / NAV_CELL_SIZE;
+  let fx1 = (x1 - originX) / NAV_CELL_SIZE;
+  let fz1 = (z1 - originZ) / NAV_CELL_SIZE;
+  const fColMax = cols - 1e-4;
+  const fRowMax = rows - 1e-4;
+  if (fx0 < 0) fx0 = 0; else if (fx0 > fColMax) fx0 = fColMax;
+  if (fz0 < 0) fz0 = 0; else if (fz0 > fRowMax) fz0 = fRowMax;
+  if (fx1 < 0) fx1 = 0; else if (fx1 > fColMax) fx1 = fColMax;
+  if (fz1 < 0) fz1 = 0; else if (fz1 > fRowMax) fz1 = fRowMax;
 
-  if (!isCellWalkable(gx, gz) || !isCellWalkable(gx1, gz1)) return false;
+  let gx = fx0 | 0;
+  let gz = fz0 | 0;
+  const gx1 = fx1 | 0;
+  const gz1 = fz1 | 0;
+  if (gx > maxCol) gx = maxCol;
+  if (gz > maxRow) gz = maxRow;
+
+  let idx = gz * cols + gx;
+  if (staticGrid[idx] === 0 || dynGrid[idx] === dynStamp) return false;
+  const idx1 = gz1 * cols + gx1;
+  if (staticGrid[idx1] === 0 || dynGrid[idx1] === dynStamp) return false;
   if (gx === gx1 && gz === gz1) return true;
-
-  const { cols, rows, originX, originZ } = navState;
-  const fx0 = Math.max(0, Math.min(cols - 1e-4, (x0 - originX) / NAV_CELL_SIZE));
-  const fz0 = Math.max(0, Math.min(rows - 1e-4, (z0 - originZ) / NAV_CELL_SIZE));
-  const fx1 = Math.max(0, Math.min(cols - 1e-4, (x1 - originX) / NAV_CELL_SIZE));
-  const fz1 = Math.max(0, Math.min(rows - 1e-4, (z1 - originZ) / NAV_CELL_SIZE));
 
   const dx = fx1 - fx0;
   const dz = fz1 - fz0;
@@ -283,34 +296,51 @@ export function hasGridLOS(x0, z0, x1, z1) {
   const tDeltaZ = stepZ !== 0 ? Math.abs(1.0 / dz) : Infinity;
 
   let tMaxX =
-    stepX > 0 ? (Math.floor(fx0) + 1.0 - fx0) * tDeltaX : stepX < 0 ? (fx0 - Math.floor(fx0)) * tDeltaX : Infinity;
+    stepX > 0 ? (gx + 1.0 - fx0) * tDeltaX : stepX < 0 ? (fx0 - gx) * tDeltaX : Infinity;
   let tMaxZ =
-    stepZ > 0 ? (Math.floor(fz0) + 1.0 - fz0) * tDeltaZ : stepZ < 0 ? (fz0 - Math.floor(fz0)) * tDeltaZ : Infinity;
+    stepZ > 0 ? (gz + 1.0 - fz0) * tDeltaZ : stepZ < 0 ? (fz0 - gz) * tDeltaZ : Infinity;
 
-  const maxSteps = Math.abs(gx1 - gx) + Math.abs(gz1 - gz) + 4;
+  const stepZOff = stepZ * cols;
+  const maxSteps = (gx1 > gx ? gx1 - gx : gx - gx1) + (gz1 > gz ? gz1 - gz : gz - gz1) + 4;
   for (let s = 0; s < maxSteps; s++) {
     if (gx === gx1 && gz === gz1) return true;
     const diff = tMaxX - tMaxZ;
-    if (Math.abs(diff) < 1e-6) {
+    if (diff < 1e-6 && diff > -1e-6) {
       // Passage exact par un coin : les 2 cellules adjacentes ET la diagonale doivent être libres
-      const nx = gx + stepX;
-      const nz = gz + stepZ;
-      if (!isCellWalkable(nx, gz) || !isCellWalkable(gx, nz) || !isCellWalkable(nx, nz)) {
+      const adjXIdx = idx + stepX;
+      const adjZIdx = idx + stepZOff;
+      const diagIdx = adjZIdx + stepX;
+      if (
+        gx + stepX < 0 || gx + stepX >= cols || gz + stepZ < 0 || gz + stepZ >= rows ||
+        staticGrid[adjXIdx] === 0 || dynGrid[adjXIdx] === dynStamp ||
+        staticGrid[adjZIdx] === 0 || dynGrid[adjZIdx] === dynStamp ||
+        staticGrid[diagIdx] === 0 || dynGrid[diagIdx] === dynStamp
+      ) {
         return false;
       }
-      gx = nx;
-      gz = nz;
+      gx += stepX;
+      gz += stepZ;
+      idx = diagIdx;
       tMaxX += tDeltaX;
       tMaxZ += tDeltaZ;
     } else if (diff < 0) {
       gx += stepX;
+      if (gx < 0 || gx >= cols) return false;
+      idx += stepX;
       tMaxX += tDeltaX;
-      if (!isCellWalkable(gx, gz)) return false;
+      if (staticGrid[idx] === 0 || dynGrid[idx] === dynStamp) return false;
     } else {
       gz += stepZ;
+      if (gz < 0 || gz >= rows) return false;
+      idx += stepZOff;
       tMaxZ += tDeltaZ;
-      if (!isCellWalkable(gx, gz)) return false;
+      if (staticGrid[idx] === 0 || dynGrid[idx] === dynStamp) return false;
     }
   }
   return gx === gx1 && gz === gz1;
+}
+
+export function hasGridLOS(x0, z0, x1, z1) {
+  syncDynamicObstaclesIfDirty();
+  return hasGridLOSNoSync(x0, z0, x1, z1);
 }

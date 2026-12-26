@@ -8,7 +8,8 @@ import {
   updateTeamVisionState
 } from '../world.js';
 import { activeFireLasers, activeLeafWalls, activeWaterWaves } from '../ultimates.js';
-import { minimapConeXY, uiState } from './shared.js';
+import { getNavVersion } from '../nav.js';
+import { uiState } from './shared.js';
 import { buildMinimapStaticLayers, syncMinimapCanvasDimensions } from './minimap_static.js';
 
 const toX = (wx, W) => ((wx + FIELD.width / 2) / FIELD.width) * W;
@@ -19,6 +20,31 @@ const FRUSTUM_CORNER_X = [-1, 1, 1, -1];
 const FRUSTUM_CORNER_Y = [1, 1, -1, -1];
 const FRUSTUM_PTS_X = new Float64Array(4);
 const FRUSTUM_PTS_Y = new Float64Array(4);
+const minimapConeCache = new Map();
+
+function computeMinimapVisionSig() {
+  let sig = (Math.imul(getNavVersion(), 131) + Math.imul(activeLeafWalls.length, 17)) | 0;
+  const toolWalls = ctx.entities.activeToolWalls;
+  if (toolWalls && toolWalls.length > 0) {
+    sig = (Math.imul(sig, 31) + toolWalls.length) | 0;
+    for (let i = 0; i < toolWalls.length; i++) {
+      const tw = toolWalls[i];
+      if (!tw) continue;
+      sig = (Math.imul(sig, 31) + ((tw.ax * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + ((tw.az * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + ((tw.bx * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + ((tw.bz * 100) | 0)) | 0;
+      sig = (Math.imul(sig, 31) + (tw.onCanopy ? 1 : 0)) | 0;
+    }
+  }
+  for (let i = 0; i < activeLeafWalls.length; i++) {
+    const w = activeLeafWalls[i];
+    if (!w) continue;
+    const flags = (w.phase === 'grown' ? 2 : 1) | (w.evolved ? 4 : 0);
+    sig = (Math.imul(sig, 31) + flags + (w.nodes ? Math.imul(w.nodes.length, 7) : 0)) | 0;
+  }
+  return sig;
+}
 
 export function cycleMinimapVisionMode() {
   const order = ['both', 'myTeam', 'omniscient'];
@@ -44,8 +70,68 @@ export function toggleMinimapSize() {
   renderMinimap();
 }
 
-function drawMinimapPlayerVisionCone(mCtx, W, H, p) {
-  const count = fillPlayerVisionPolygonFlat(p, 26, 8, minimapConeXY);
+function getMinimapPlayerConeFlat(p, steps, backSteps, mapId, dynSig) {
+  const key = p.id || `${p.team}_${p.role}`;
+  const needed = (steps + backSteps) * 2;
+  let cached = minimapConeCache.get(key);
+  if (!cached || cached.xy.length < needed) {
+    cached = {
+      xy: new Float64Array(needed),
+      count: 0,
+      x: NaN,
+      y: NaN,
+      z: NaN,
+      ang: NaN,
+      state: '',
+      canopy: false,
+      mapId: '',
+      dynSig: -1,
+      steps: 0,
+      backSteps: 0
+    };
+    minimapConeCache.set(key, cached);
+  }
+  const px = p.pos.x;
+  const py = p.pos.y;
+  const pz = p.pos.z;
+  const ang = p.facingAngle || 0;
+  const pState = p.state;
+  const onCanopy = !!p.onCanopy;
+  if (
+    cached.x === px &&
+    cached.y === py &&
+    cached.z === pz &&
+    cached.ang === ang &&
+    cached.state === pState &&
+    cached.canopy === onCanopy &&
+    cached.mapId === mapId &&
+    cached.dynSig === dynSig &&
+    cached.steps === steps &&
+    cached.backSteps === backSteps
+  ) {
+    return cached;
+  }
+  cached.count = fillPlayerVisionPolygonFlat(p, steps, backSteps, cached.xy);
+  cached.x = px;
+  cached.y = py;
+  cached.z = pz;
+  cached.ang = ang;
+  cached.state = pState;
+  cached.canopy = onCanopy;
+  cached.mapId = mapId;
+  cached.dynSig = dynSig;
+  cached.steps = steps;
+  cached.backSteps = backSteps;
+  return cached;
+}
+
+function drawMinimapPlayerVisionCone(mCtx, W, H, p, mapId, dynSig) {
+  const isLowSpec = !!state.lowSpecMode;
+  const steps = isLowSpec ? 18 : 26;
+  const backSteps = isLowSpec ? 6 : 8;
+  const cone = getMinimapPlayerConeFlat(p, steps, backSteps, mapId, dynSig);
+  const count = cone.count;
+  const xy = cone.xy;
   if (count < 3) return;
   const px = toX(p.pos.x, W);
   const py = toY(p.pos.z, H);
@@ -64,9 +150,9 @@ function drawMinimapPlayerVisionCone(mCtx, W, H, p) {
   }
 
   mCtx.beginPath();
-  mCtx.moveTo(toX(minimapConeXY[0], W), toY(minimapConeXY[1], H));
+  mCtx.moveTo(toX(xy[0], W), toY(xy[1], H));
   for (let i = 1; i < count; i++) {
-    mCtx.lineTo(toX(minimapConeXY[i * 2], W), toY(minimapConeXY[i * 2 + 1], H));
+    mCtx.lineTo(toX(xy[i * 2], W), toY(xy[i * 2 + 1], H));
   }
   mCtx.closePath();
   mCtx.fillStyle = grad;
@@ -318,11 +404,13 @@ export function renderMinimap() {
   }
 
   const visionMode = state.minimapVisionMode || 'both';
+  const mapId = state.mapId || 'classic';
+  const dynSig = computeMinimapVisionSig();
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
     if (p.tutorialHidden) continue;
     const show = p.team === state.myTeam || visionMode === 'omniscient' || (visionMode === 'both' && p.visibleTo && p.visibleTo[state.myTeam]);
-    if (show) drawMinimapPlayerVisionCone(mCtx, W, H, p);
+    if (show) drawMinimapPlayerVisionCone(mCtx, W, H, p, mapId, dynSig);
   }
   drawMinimapBeacons(mCtx, W, H, visionMode);
   if (hasCachedLayers && typeof mCtx.drawImage === 'function') {

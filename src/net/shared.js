@@ -16,8 +16,15 @@ export const MP_WS_SERVERS = {
   local: 'ws://localhost:3000'
 };
 
+export const MP_SEEN_MSG_MAX = 1000;
+
 export const NO_RELAY_MSG_TYPES = new Set([
   'MP_PING',
+  'MP_PLAYER_INPUT',
+  'MP_JOIN_REQ',
+  'MP_SLOT_REQ',
+  'MP_PREP_ACTION',
+  'MP_LEAVE',
   'MP_PRACTICE_ACTION',
   'MP_ULT_TRIGGER',
   'MP_TOOL_DEPLOY',
@@ -25,6 +32,16 @@ export const NO_RELAY_MSG_TYPES = new Set([
   'MP_BALL_PASS',
   'MP_PLAYER_JUMP'
 ]);
+
+export function recordSeenMsgId(msgId, maxSize = MP_SEEN_MSG_MAX) {
+  if (!msgId) return;
+  mp.seenMsgIds.add(msgId);
+  while (mp.seenMsgIds.size > maxSize) {
+    const first = mp.seenMsgIds.values().next().value;
+    if (first === undefined) break;
+    mp.seenMsgIds.delete(first);
+  }
+}
 
 /** Mutable module-level state shared across net submodules. */
 export const netShared = {

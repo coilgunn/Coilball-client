@@ -1,5 +1,5 @@
 import { state, mp, ctx } from '../state.js';
-import { netShared, getMpWsServerUrl, tryNetOp } from './shared.js';
+import { netShared, getMpWsServerUrl, tryNetOp, recordSeenMsgId } from './shared.js';
 import { encodeNetPacket } from './codec.js';
 import { updatePingUI } from './lobby_ui.js';
 import { onNetworkMessage } from './sync.js';
@@ -25,7 +25,7 @@ export function sendNetMessage(payload, targetConn = null) {
     _binMsgId: binId,
     _sender: mp.myPeerId
   });
-  mp.seenMsgIds.add(msg._msgId);
+  recordSeenMsgId(msg._msgId);
   const wireData = isHotBinaryType ? encodeNetPacket(msg) : msg;
 
   if (targetConn) {
@@ -164,7 +164,7 @@ function handleWsIncomingMessage(ev, ws, cfg, markSettled) {
   const parsed = tryNetOp(() => JSON.parse(ev.data), null);
   if (!parsed) return;
   if (parsed.type === 'WS_PONG') {
-    if (typeof parsed.t === 'number') {
+    if (typeof parsed.t === 'number' && Number.isFinite(parsed.t)) {
       mp.pingMs = Math.max(1, Math.round(performance.now() - parsed.t));
       updatePingUI();
     }
@@ -182,10 +182,18 @@ export function connectRoomWebSocket(cfg) {
     ws.binaryType = 'arraybuffer';
     mp.ws = ws;
     mp.wsReady = false;
+    if (mp._wsFallbackTimerId) {
+      clearTimeout(mp._wsFallbackTimerId);
+      mp._wsFallbackTimerId = null;
+    }
     let settled = false;
+    const clearFallbackTimer = () => {
+      clearTimeout(fallbackTimer);
+      if (mp._wsFallbackTimerId === fallbackTimer) mp._wsFallbackTimerId = null;
+    };
     const settleFallback = () => {
       settled = true;
-      clearTimeout(fallbackTimer);
+      clearFallbackTimer();
       mp.ws = null;
       mp.wsReady = false;
       tryNetOp(() => ws.close());
@@ -194,9 +202,10 @@ export function connectRoomWebSocket(cfg) {
     const fallbackTimer = setTimeout(() => {
       if (!settled && mp.ws === ws) settleFallback();
     }, 6000);
+    mp._wsFallbackTimerId = fallbackTimer;
     const markSettled = () => {
       settled = true;
-      clearTimeout(fallbackTimer);
+      clearFallbackTimer();
     };
     ws.onopen = () => {
       if (settled || mp.ws !== ws) return;
@@ -208,7 +217,7 @@ export function connectRoomWebSocket(cfg) {
     };
     ws.onclose = () => {
       if (mp.ws !== ws) return;
-      clearTimeout(fallbackTimer);
+      clearFallbackTimer();
       if (!settled) {
         settled = true;
         mp.ws = null;

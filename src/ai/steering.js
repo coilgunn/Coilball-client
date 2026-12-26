@@ -12,7 +12,20 @@ const THREE = ctx.THREE;
 const _steerDir = { x: 0, z: 0 };
 const _steerBox = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 const _aiSteerVec = { sx: 0, sz: 0 };
-const _parkSteerVec = { sx: 0, sz: 0 };
+const _navSteerVec = new THREE.Vector3();
+let _accSx = 0;
+let _accSz = 0;
+
+const LAFONTAINE_POND_CIRCLES = [
+  { x: -17.5, z: 0, radius: 11.4 },
+  { x: 17.5, z: 0, radius: 11.4 },
+  { x: -9.0, z: 0, radius: 11.8 },
+  { x: 9.0, z: 0, radius: 11.8 }
+];
+const MONT_ROYAL_CIRCLES = [
+  { x: 0, z: -5.2, radius: 2.4 },
+  { x: 0, z: 4.2, radius: 5.5 }
+];
 
 function setSteerBox(minX, maxX, minZ, maxZ) {
   _steerBox.minX = minX;
@@ -22,19 +35,19 @@ function setSteerBox(minX, maxX, minZ, maxZ) {
   return _steerBox;
 }
 
-function steerAroundBoxObstacle(pos, dir, box, pad) {
-  const cx = Math.max(box.minX, Math.min(box.maxX, pos.x));
-  const cz = Math.max(box.minZ, Math.min(box.maxZ, pos.z));
+function addBoxObstacleSteer(pos, dir, box, pad) {
+  const cx = pos.x < box.minX ? box.minX : pos.x > box.maxX ? box.maxX : pos.x;
+  const cz = pos.z < box.minZ ? box.minZ : pos.z > box.maxZ ? box.maxZ : pos.z;
   const toBoxX = cx - pos.x;
   const toBoxZ = cz - pos.z;
-  const dist = Math.hypot(toBoxX, toBoxZ);
-  if (dist <= 0.001 || dist >= pad) return { sx: 0, sz: 0 };
+  const distSq = toBoxX * toBoxX + toBoxZ * toBoxZ;
+  if (distSq <= 1e-6 || distSq >= pad * pad) return;
 
+  const dist = Math.sqrt(distSq);
+  const invD = 1 / dist;
   const pushW = (pad - dist) * 1.6;
-  let sx = -(toBoxX / dist) * pushW;
-  let sz = -(toBoxZ / dist) * pushW;
-  const rx = -toBoxX / dist;
-  const rz = -toBoxZ / dist;
+  const rx = -toBoxX * invD;
+  const rz = -toBoxZ * invD;
   const t1x = -rz;
   const t1z = rx;
   const t2x = rz;
@@ -44,74 +57,89 @@ function steerAroundBoxObstacle(pos, dir, box, pad) {
   const chosenX = d1 >= d2 ? t1x : t2x;
   const chosenZ = d1 >= d2 ? t1z : t2z;
   const tanW = ((pad - dist) / pad) * 2.2;
-  sx += chosenX * tanW;
-  sz += chosenZ * tanW;
-  return { sx, sz };
+  _accSx += rx * pushW + chosenX * tanW;
+  _accSz += rz * pushW + chosenZ * tanW;
 }
 
-function steerAroundWallSegments(px, pz, baseDirX, baseDirZ, walls) {
-  if (!walls || walls.length === 0) return { sx: 0, sz: 0 };
-  const proxies = [];
+function addCircleObstacleSteer(px, pz, baseDirX, baseDirZ, ox, oz, radius) {
+  const toObsX = ox - px;
+  const toObsZ = oz - pz;
+  const avoidR = radius + 1.85;
+  const distSq = toObsX * toObsX + toObsZ * toObsZ;
+  // Fast reject when obstacle is far outside both push radius and forward lookahead corridor
+  const maxCheckR = Math.max(avoidR, 5.0 + radius + 1.25);
+  if (distSq >= maxCheckR * maxCheckR) return;
+
+  const obsDist = Math.sqrt(distSq);
+  if (obsDist < avoidR && obsDist > 0.001) {
+    const pushWeight = (avoidR - obsDist) * 1.35;
+    const invD = 1 / obsDist;
+    _accSx -= toObsX * invD * pushWeight;
+    _accSz -= toObsZ * invD * pushWeight;
+  }
+
+  const proj = toObsX * baseDirX + toObsZ * baseDirZ;
+  if (proj <= 0 || proj >= 5.0) return;
+
+  const latX = px + baseDirX * proj - ox;
+  const latZ = pz + baseDirZ * proj - oz;
+  const safeCorridor = radius + 1.25;
+  const latDistSq = latX * latX + latZ * latZ;
+  if (latDistSq >= safeCorridor * safeCorridor) return;
+
+  const latDist = Math.sqrt(latDistSq);
+  const rx = obsDist > 0.001 ? -toObsX / obsDist : 1;
+  const rz = obsDist > 0.001 ? -toObsZ / obsDist : 0;
+  const t1x = -rz;
+  const t1z = rx;
+  const t2x = rz;
+  const t2z = -rx;
+  const d1 = t1x * baseDirX + t1z * baseDirZ;
+  const d2 = t2x * baseDirX + t2z * baseDirZ;
+  let chosenX = d1 >= d2 ? t1x : t2x;
+  let chosenZ = d1 >= d2 ? t1z : t2z;
+  if (Math.abs(d1 - d2) < 0.12) {
+    const preferOuterZ = pz >= oz ? 1 : -1;
+    const pickT2 = t1z * preferOuterZ < t2z * preferOuterZ;
+    chosenX = pickT2 ? t2x : t1x;
+    chosenZ = pickT2 ? t2z : t1z;
+  }
+  const tangentWeight = ((safeCorridor - latDist) / safeCorridor) * 2.1;
+  _accSx += chosenX * tangentWeight;
+  _accSz += chosenZ * tangentWeight;
+}
+
+function addWallSegmentsSteer(px, pz, baseDirX, baseDirZ, walls, skipCanopy) {
+  if (!walls || walls.length === 0) return;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i];
+    if (skipCanopy && (!w || w.onCanopy)) continue;
     const vx = w.bx - w.ax;
     const vz = w.bz - w.az;
     const lenSq = vx * vx + vz * vz;
-    const t =
-      lenSq > 0.0001
-        ? Math.max(0, Math.min(1, ((px - w.ax) * vx + (pz - w.az) * vz) / lenSq))
-        : 0;
-    proxies.push({ x: w.ax + t * vx, z: w.az + t * vz, radius: w.radius });
+    let t = 0;
+    if (lenSq > 0.0001) {
+      t = ((px - w.ax) * vx + (pz - w.az) * vz) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+    }
+    addCircleObstacleSteer(
+      px,
+      pz,
+      baseDirX,
+      baseDirZ,
+      w.ax + t * vx,
+      w.az + t * vz,
+      skipCanopy ? w.thickness || 0.36 : w.radius
+    );
   }
-  return steerAroundCircleObstacles(px, pz, baseDirX, baseDirZ, proxies);
 }
 
-function steerAroundCircleObstacles(px, pz, baseDirX, baseDirZ, list) {
-  let sx = 0;
-  let sz = 0;
+function addCircleObstaclesSteer(px, pz, baseDirX, baseDirZ, list) {
   for (let i = 0; i < list.length; i++) {
     const obs = list[i];
-    const toObsX = obs.x - px;
-    const toObsZ = obs.z - pz;
-    const obsDist = Math.hypot(toObsX, toObsZ);
-    const avoidR = obs.radius + 1.85;
-
-    if (obsDist < avoidR && obsDist > 0.001) {
-      const pushWeight = (avoidR - obsDist) * 1.35;
-      sx -= (toObsX / obsDist) * pushWeight;
-      sz -= (toObsZ / obsDist) * pushWeight;
-    }
-
-    const proj = toObsX * baseDirX + toObsZ * baseDirZ;
-    if (proj <= 0 || proj >= 5.0) continue;
-
-    const latX = px + baseDirX * proj - obs.x;
-    const latZ = pz + baseDirZ * proj - obs.z;
-    const latDist = Math.hypot(latX, latZ);
-    const safeCorridor = obs.radius + 1.25;
-    if (latDist >= safeCorridor) continue;
-
-    const rx = obsDist > 0.001 ? -toObsX / obsDist : 1;
-    const rz = obsDist > 0.001 ? -toObsZ / obsDist : 0;
-    const t1x = -rz;
-    const t1z = rx;
-    const t2x = rz;
-    const t2z = -rx;
-    const d1 = t1x * baseDirX + t1z * baseDirZ;
-    const d2 = t2x * baseDirX + t2z * baseDirZ;
-    let chosenX = d1 >= d2 ? t1x : t2x;
-    let chosenZ = d1 >= d2 ? t1z : t2z;
-    if (Math.abs(d1 - d2) < 0.12) {
-      const preferOuterZ = pz >= obs.z ? 1 : -1;
-      const pickT2 = t1z * preferOuterZ < t2z * preferOuterZ;
-      chosenX = pickT2 ? t2x : t1x;
-      chosenZ = pickT2 ? t2z : t1z;
-    }
-    const tangentWeight = ((safeCorridor - latDist) / safeCorridor) * 2.1;
-    sx += chosenX * tangentWeight;
-    sz += chosenZ * tangentWeight;
+    addCircleObstacleSteer(px, pz, baseDirX, baseDirZ, obs.x, obs.z, obs.radius);
   }
-  return { sx, sz };
 }
 
 function resolveLaFontaineFallback(p, targetPos) {
@@ -205,7 +233,12 @@ export function resolveAINavSteerTarget(p, profile, targetPos) {
     p._aiNavIndex = 0;
     p._aiNavAt = nowMs;
     p._aiNavVer = navVer;
-    p._aiNavGoal = { x: targetPos.x, z: targetPos.z };
+    if (p._aiNavGoal) {
+      p._aiNavGoal.x = targetPos.x;
+      p._aiNavGoal.z = targetPos.z;
+    } else {
+      p._aiNavGoal = { x: targetPos.x, z: targetPos.z };
+    }
   }
 
   if (Array.isArray(p._aiNavPath) && p._aiNavPath.length > 0) {
@@ -216,7 +249,8 @@ export function resolveAINavSteerTarget(p, profile, targetPos) {
     }
     if (p._aiNavIndex < p._aiNavPath.length) {
       const wp = p._aiNavPath[p._aiNavIndex];
-      return new THREE.Vector3(wp.x, 0, wp.z);
+      _navSteerVec.set(wp.x, 0, wp.z);
+      return _navSteerVec;
     }
     return targetPos;
   }
@@ -224,117 +258,83 @@ export function resolveAINavSteerTarget(p, profile, targetPos) {
   return resolveParkNavFallback(p, targetPos);
 }
 
-function computeParkLandmarkSteering(p, baseDirX, baseDirZ) {
-  let sx = 0;
-  let sz = 0;
+function addParkLandmarkSteering(p, baseDirX, baseDirZ) {
   if (state.mapId === 'saint-viateur') {
     const sv = PARK_LANDMARKS.saintViateur;
-    const bSteer = steerAroundBoxObstacle(
+    addBoxObstacleSteer(
       p.pos, _steerDir,
       setSteerBox(sv.chaletMinX - 0.3, sv.chaletMaxX + 0.3, sv.chaletMinZ - 0.3, sv.chaletMaxZ + 0.3), 2.8
     );
-    sx += bSteer.sx;
-    sz += bSteer.sz;
     const onBridgeBand =
       Math.abs(p.pos.x) >= sv.bridgeInnerX &&
       Math.abs(p.pos.x) <= sv.bridgeOuterX &&
       Math.abs(p.pos.z) <= sv.bridgeHalfZ;
     if (!onBridgeBand && Math.hypot(p.pos.x / sv.pondRx, p.pos.z / sv.pondRz) > 0.96) {
-      const pW = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(-sv.bridgeOuterX, -sv.bridgeInnerX, -sv.bridgeParapetOuterZ, -sv.bridgeHalfZ), 1.3);
-      const pW2 = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(-sv.bridgeOuterX, -sv.bridgeInnerX, sv.bridgeHalfZ, sv.bridgeParapetOuterZ), 1.3);
-      const pE = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(sv.bridgeInnerX, sv.bridgeOuterX, -sv.bridgeParapetOuterZ, -sv.bridgeHalfZ), 1.3);
-      const pE2 = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(sv.bridgeInnerX, sv.bridgeOuterX, sv.bridgeHalfZ, sv.bridgeParapetOuterZ), 1.3);
-      sx += pW.sx + pW2.sx + pE.sx + pE2.sx;
-      sz += pW.sz + pW2.sz + pE.sz + pE2.sz;
+      addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(-sv.bridgeOuterX, -sv.bridgeInnerX, -sv.bridgeParapetOuterZ, -sv.bridgeHalfZ), 1.3);
+      addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(-sv.bridgeOuterX, -sv.bridgeInnerX, sv.bridgeHalfZ, sv.bridgeParapetOuterZ), 1.3);
+      addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(sv.bridgeInnerX, sv.bridgeOuterX, -sv.bridgeParapetOuterZ, -sv.bridgeHalfZ), 1.3);
+      addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(sv.bridgeInnerX, sv.bridgeOuterX, sv.bridgeHalfZ, sv.bridgeParapetOuterZ), 1.3);
     }
   } else if (state.mapId === 'lafontaine') {
     const lf = PARK_LANDMARKS.lafontaine;
-    const parapetW = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(-lf.bridgeParapetOuterX, -lf.bridgeHalfX, -lf.bridgeHalfZ, lf.bridgeHalfZ), 1.4);
-    const parapetE = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(lf.bridgeHalfX, lf.bridgeParapetOuterX, -lf.bridgeHalfZ, lf.bridgeHalfZ), 1.4);
-    sx += parapetW.sx + parapetE.sx;
-    sz += parapetW.sz + parapetE.sz;
+    addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(-lf.bridgeParapetOuterX, -lf.bridgeHalfX, -lf.bridgeHalfZ, lf.bridgeHalfZ), 1.4);
+    addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(lf.bridgeHalfX, lf.bridgeParapetOuterX, -lf.bridgeHalfZ, lf.bridgeHalfZ), 1.4);
     if (Math.abs(p.pos.x) > lf.bridgeHalfX) {
-      const pondSteer = steerAroundCircleObstacles(p.pos.x, p.pos.z, baseDirX, baseDirZ, [
-        { x: -17.5, z: 0, radius: 11.4 },
-        { x: 17.5, z: 0, radius: 11.4 },
-        { x: -9.0, z: 0, radius: 11.8 },
-        { x: 9.0, z: 0, radius: 11.8 }
-      ]);
-      sx += pondSteer.sx;
-      sz += pondSteer.sz;
+      addCircleObstaclesSteer(p.pos.x, p.pos.z, baseDirX, baseDirZ, LAFONTAINE_POND_CIRCLES);
     }
   } else if (state.mapId === 'mont-royal') {
-    const mrSteer = steerAroundCircleObstacles(p.pos.x, p.pos.z, baseDirX, baseDirZ, [
-      { x: 0, z: -5.2, radius: 2.4 },
-      { x: 0, z: 4.2, radius: 5.5 }
-    ]);
-    sx += mrSteer.sx;
-    sz += mrSteer.sz;
+    addCircleObstaclesSteer(p.pos.x, p.pos.z, baseDirX, baseDirZ, MONT_ROYAL_CIRCLES);
   }
-  _parkSteerVec.sx = sx;
-  _parkSteerVec.sz = sz;
-  return _parkSteerVec;
 }
 
 export function computeGroundObstacleSteering(p, baseDirX, baseDirZ) {
-  let steerX = baseDirX;
-  let steerZ = baseDirZ;
-  const jungleSteer = steerAroundCircleObstacles(p.pos.x, p.pos.z, baseDirX, baseDirZ, JUNGLE_OBSTACLES);
-  steerX += jungleSteer.sx;
-  steerZ += jungleSteer.sz;
+  const px = p.pos.x;
+  const pz = p.pos.z;
+  _accSx = baseDirX;
+  _accSz = baseDirZ;
 
+  addCircleObstaclesSteer(px, pz, baseDirX, baseDirZ, JUNGLE_OBSTACLES);
   if (JUNGLE_WALLS.length > 0) {
-    const riftSteer = steerAroundWallSegments(p.pos.x, p.pos.z, baseDirX, baseDirZ, JUNGLE_WALLS);
-    steerX += riftSteer.sx;
-    steerZ += riftSteer.sz;
+    addWallSegmentsSteer(px, pz, baseDirX, baseDirZ, JUNGLE_WALLS, false);
   }
 
   for (let w = 0; w < activeLeafWalls.length; w++) {
     const wall = activeLeafWalls[w];
     if (wall.phase !== 'grown') continue;
-    const wallCircles = wall.nodes.map((nd) => ({ x: nd.x, z: nd.z, radius: LEAF_ULT_WALL_RADIUS }));
-    const wallSteer = steerAroundCircleObstacles(p.pos.x, p.pos.z, baseDirX, baseDirZ, wallCircles);
-    steerX += wallSteer.sx;
-    steerZ += wallSteer.sz;
+    const nodes = wall.nodes;
+    for (let i = 0; i < nodes.length; i++) {
+      const nd = nodes[i];
+      addCircleObstacleSteer(px, pz, baseDirX, baseDirZ, nd.x, nd.z, LEAF_ULT_WALL_RADIUS);
+    }
   }
 
-  const toolWalls = (ctx.entities.activeToolWalls || [])
-    .filter((tw) => tw && !tw.onCanopy)
-    .map((tw) => ({ ax: tw.ax, az: tw.az, bx: tw.bx, bz: tw.bz, radius: tw.thickness || 0.36 }));
-  if (toolWalls.length > 0) {
-    const toolSteer = steerAroundWallSegments(p.pos.x, p.pos.z, baseDirX, baseDirZ, toolWalls);
-    steerX += toolSteer.sx;
-    steerZ += toolSteer.sz;
+  const toolWalls = ctx.entities.activeToolWalls;
+  if (toolWalls && toolWalls.length > 0) {
+    addWallSegmentsSteer(px, pz, baseDirX, baseDirZ, toolWalls, true);
   }
 
   _steerDir.x = baseDirX;
   _steerDir.z = baseDirZ;
   if (CANOPY_SPEC.hasCanopy) {
-    const trunkSteer = steerAroundCircleObstacles(p.pos.x, p.pos.z, baseDirX, baseDirZ, CANOPY_SPEC.trunks);
-    steerX += trunkSteer.sx;
-    steerZ += trunkSteer.sz;
+    addCircleObstaclesSteer(px, pz, baseDirX, baseDirZ, CANOPY_SPEC.trunks);
     if (p.pos.y < CANOPY_SPEC.launchLipY) {
-      for (let i = 0; i < CANOPY_SPEC.aiPierBoxes.length; i++) {
-        const box = CANOPY_SPEC.aiPierBoxes[i];
-        const bSteer = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(box[0], box[1], box[2], box[3]), box[4]);
-        steerX += bSteer.sx;
-        steerZ += bSteer.sz;
+      const pierBoxes = CANOPY_SPEC.aiPierBoxes;
+      for (let i = 0; i < pierBoxes.length; i++) {
+        const box = pierBoxes[i];
+        addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(box[0], box[1], box[2], box[3]), box[4]);
       }
     }
     if (p.pos.y < 2.2) {
-      for (let i = 0; i < CANOPY_SPEC.aiRampSkirtBoxes.length; i++) {
-        const box = CANOPY_SPEC.aiRampSkirtBoxes[i];
-        const bSteer = steerAroundBoxObstacle(p.pos, _steerDir, setSteerBox(box[0], box[1], box[2], box[3]), box[4]);
-        steerX += bSteer.sx;
-        steerZ += bSteer.sz;
+      const skirtBoxes = CANOPY_SPEC.aiRampSkirtBoxes;
+      for (let i = 0; i < skirtBoxes.length; i++) {
+        const box = skirtBoxes[i];
+        addBoxObstacleSteer(p.pos, _steerDir, setSteerBox(box[0], box[1], box[2], box[3]), box[4]);
       }
     }
   } else {
-    const parkSteer = computeParkLandmarkSteering(p, baseDirX, baseDirZ);
-    steerX += parkSteer.sx;
-    steerZ += parkSteer.sz;
+    addParkLandmarkSteering(p, baseDirX, baseDirZ);
   }
-  _aiSteerVec.sx = steerX;
-  _aiSteerVec.sz = steerZ;
+  _aiSteerVec.sx = _accSx;
+  _aiSteerVec.sz = _accSz;
   return _aiSteerVec;
 }

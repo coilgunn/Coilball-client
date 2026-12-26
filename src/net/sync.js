@@ -1,5 +1,5 @@
 import { mp } from '../state.js';
-import { NO_RELAY_MSG_TYPES, netShared, tryNetOp } from './shared.js';
+import { NO_RELAY_MSG_TYPES, netShared, tryNetOp, recordSeenMsgId } from './shared.js';
 import { decodeNetPacket } from './codec.js';
 import { LOBBY_MESSAGE_HANDLERS } from './handlers_lobby.js';
 import { GAME_MESSAGE_HANDLERS } from './handlers_game.js';
@@ -34,17 +34,13 @@ export function onNetworkMessage(msg, sourceConn) {
   const rawWireData = msg;
   msg = decodeNetPacket(msg);
   if (!msg || !msg.type) return;
-  if (sourceConn && (msg.peerId || msg._sender)) {
+  if (sourceConn && sourceConn !== mp.ws && (msg.peerId || msg._sender)) {
     sourceConn._memberPeerId = msg.peerId || msg._sender;
   }
   if (msg._sender === mp.myPeerId) return;
   if (msg._msgId) {
     if (mp.seenMsgIds.has(msg._msgId)) return;
-    mp.seenMsgIds.add(msg._msgId);
-    if (mp.seenMsgIds.size > 1000) {
-      const first = mp.seenMsgIds.values().next().value;
-      mp.seenMsgIds.delete(first);
-    }
+    recordSeenMsgId(msg._msgId);
   }
 
   // Relais par l'Hôte entre WebRTC et onglets locaux BroadcastChannel

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.js",
+    "verify": "node scripts/verify_coilball.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

@@ -60,9 +60,12 @@ function applyMsgPosToPlayer(p, msg) {
   if (
     typeof msg.x === 'number' &&
     typeof msg.z === 'number' &&
+    Number.isFinite(msg.x) &&
+    Number.isFinite(msg.z) &&
     Math.hypot(p.pos.x - msg.x, p.pos.z - msg.z) < 12
   ) {
-    p.pos.set(msg.x, typeof msg.y === 'number' ? msg.y : p.pos.y, msg.z);
+    const nextY = typeof msg.y === 'number' && Number.isFinite(msg.y) ? msg.y : p.pos.y;
+    p.pos.set(msg.x, nextY, msg.z);
     if (typeof msg.oc === 'number' || typeof msg.oc === 'boolean') p.onCanopy = !!msg.oc;
   }
 }
@@ -88,21 +91,22 @@ function applyRemoteReveals(msg, targetTeam) {
 }
 
 function recordRemoteInput(msg, targetTeam, targetRole, prev) {
+  const numOr = (val, fallback) => (typeof val === 'number' && Number.isFinite(val) ? val : fallback);
   mp.remoteInputs[msg.peerId] = {
     team: targetTeam,
     role: targetRole,
-    x: typeof msg.x === 'number' ? msg.x : prev ? prev.x : undefined,
-    y: typeof msg.y === 'number' ? msg.y : prev ? prev.y : 0,
-    z: typeof msg.z === 'number' ? msg.z : prev ? prev.z : undefined,
-    vx: typeof msg.vx === 'number' ? msg.vx : 0,
-    vy: typeof msg.vy === 'number' ? msg.vy : 0,
-    vz: typeof msg.vz === 'number' ? msg.vz : 0,
+    x: numOr(msg.x, prev ? prev.x : undefined),
+    y: numOr(msg.y, prev ? prev.y : 0),
+    z: numOr(msg.z, prev ? prev.z : undefined),
+    vx: numOr(msg.vx, 0),
+    vy: numOr(msg.vy, 0),
+    vz: numOr(msg.vz, 0),
     oc: typeof msg.oc === 'number' ? !!msg.oc : typeof msg.oc === 'boolean' ? msg.oc : prev ? prev.oc : false,
-    facingAngle: typeof msg.facingAngle === 'number' ? msg.facingAngle : prev ? prev.facingAngle : undefined,
-    moveForward: msg.moveForward || 0,
-    moveRight: msg.moveRight || 0,
-    camYaw: msg.camYaw,
-    seq: typeof msg.seq === 'number' ? msg.seq : prev ? prev.seq : 0,
+    facingAngle: numOr(msg.facingAngle, prev ? prev.facingAngle : undefined),
+    moveForward: numOr(msg.moveForward, 0),
+    moveRight: numOr(msg.moveRight, 0),
+    camYaw: numOr(msg.camYaw, prev ? prev.camYaw : undefined),
+    seq: numOr(msg.seq, prev ? prev.seq : 0),
     lastSeen: performance.now()
   };
 }
@@ -116,7 +120,12 @@ function handleHostPlayerInputMsg(msg, sourceConn) {
   if (!['ally', 'enemy'].includes(targetTeam) || !MP_ROLES.includes(targetRole)) return;
 
   const prev = mp.remoteInputs[msg.peerId];
-  if (typeof msg.seq === 'number' && prev && typeof prev.seq === 'number' && msg.seq < prev.seq) return;
+  if (typeof msg.seq === 'number') {
+    if (!Number.isFinite(msg.seq)) return;
+    if (prev && typeof prev.seq === 'number' && Number.isFinite(prev.seq)) {
+      if (msg.seq < prev.seq || (prev.seq > 0 && msg.seq === prev.seq)) return;
+    }
+  }
 
   const existingOwner = getRoleHumanController(targetTeam, targetRole, msg.peerId);
   if (existingOwner) {
@@ -154,7 +163,7 @@ function handleHostPlayerInputMsg(msg, sourceConn) {
   const p = ctx.api.getPlayer(targetTeam, targetRole);
   if (!p) return;
   applyMsgPosToPlayer(p, msg);
-  if (typeof msg.facingAngle === 'number') p.facingAngle = msg.facingAngle;
+  if (typeof msg.facingAngle === 'number' && Number.isFinite(msg.facingAngle)) p.facingAngle = msg.facingAngle;
   ctx.api.triggerPlayerAction(p);
   ctx.api.broadcastWorldState();
 }
@@ -279,7 +288,7 @@ function handleUltTriggerMsg(msg) {
   const p = ctx.api.getPlayer(msg.team, msg.role);
   if (!p) return;
   applyMsgPosToPlayer(p, msg);
-  const aimAngle = typeof msg.aimAngle === 'number' ? msg.aimAngle : p.facingAngle;
+  const aimAngle = typeof msg.aimAngle === 'number' && Number.isFinite(msg.aimAngle) ? msg.aimAngle : p.facingAngle;
   ctx.api.triggerPlayerUltimate(p, aimAngle, true, !!msg.reactivate);
   if (mp.isHost) {
     sendNetMessage({

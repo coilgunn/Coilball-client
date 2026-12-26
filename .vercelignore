@@ -7,3 +7,7 @@ server
 Coilball start server.bat
 notes
 node_modules
+tests
+scripts
+prototypes
+.agents

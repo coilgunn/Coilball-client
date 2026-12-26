@@ -21,3 +21,6 @@
 ## Délégation des tâches banales / triviales
 - Déléguer les tâches banales ou triviales (ex. petits résumés, reformulations simples, vérifications basiques, snippets isolés, tri/formatage simple) à **Nemotron 3 Ultra (free)** via `opencode-models` (`opencode_run` sur `opencode-models_opencode-models` ou sous-agent `opencode-model-runner`) avec le modèle `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`.
 - Garder `autoApprove: false` sauf demande explicite de l’utilisateur, et valider la sortie avant de l’appliquer au projet.
+
+## LLM Wiki & skills recommandés
+- Avant toute tâche non triviale (désync P2P, physique/collisions, perf FPS/A*, refacto gros fichiers `src/*.js`), consulter `D:/Projets Antigravity/llm-wiki/wiki/coilball/overview.md` et `D:/Projets Antigravity/llm-wiki/wiki/cross-project/matrice-skills-usecases.md` pour choisir les skills validés (`poteto-mode`, `diagnosing-bugs`, `blast-radius`, `gstack-freeze`, etc.).

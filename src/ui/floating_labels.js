@@ -151,9 +151,19 @@ function updateSinglePlayerLabel(p, controlled, showInPlay, halfW, halfH) {
   const dotColor = showColor ? cInfo.css : '#64748b';
   const dotSymbol = showColor ? cInfo.symbol : '?';
   const inBush = p.state === 'standing' && !!isPointInJungleBush(p.pos);
-  lbl.classList.toggle('is-ally', isMyTeam);
-  lbl.classList.toggle('is-enemy', !isMyTeam);
-  lbl.classList.toggle('in-bush', inBush);
+  if (p.mesh._lblAlly !== isMyTeam) {
+    lbl.classList.toggle('is-ally', isMyTeam);
+    p.mesh._lblAlly = isMyTeam;
+  }
+  const isEnemy = !isMyTeam;
+  if (p.mesh._lblEnemy !== isEnemy) {
+    lbl.classList.toggle('is-enemy', isEnemy);
+    p.mesh._lblEnemy = isEnemy;
+  }
+  if (p.mesh._lblInBush !== inBush) {
+    lbl.classList.toggle('in-bush', inBush);
+    p.mesh._lblInBush = inBush;
+  }
 
   let statusTag = '';
   if (p.state === 'sitting') statusTag = ' (Assise)';
@@ -252,6 +262,7 @@ function updateDashCooldownHud(controlled, showInPlay, halfW, halfH) {
 }
 
 function updateTutorialOverheadHud() {
+  if (state.mode !== 'tutorial' && !tutObjCache.visible) return;
   const tutOverheadEl = document.getElementById('tut-overhead-objective');
   if (!tutOverheadEl) return;
   const tutKickerEl = document.getElementById('tut-obj-kicker');
