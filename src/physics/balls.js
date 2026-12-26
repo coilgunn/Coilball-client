@@ -114,6 +114,7 @@ function tryPickupBall(ball) {
     ball.onCanopy = !!p.onCanopy;
     p.carryingBall = ball;
     p.dashTimer = 0;
+    p.leafChannelTimer = 0;
     p.leafUltTimer = 0;
     if (p.team === state.myTeam && p.role === state.controlledRole && state.ultPreviewActive) {
       cancelUltimatePreview(false);

@@ -16,6 +16,7 @@ const { initRender3d } = await import('../src/render3d/scene.js');
 initRender3d();
 const { players } = await import('../src/render3d/shared.js');
 const { activeFireLasers, activeLeafWalls, activeWaterWaves, clearAllUltimates } = await import('../src/ultimates/shared.js');
+const { spawnLeafWallUltimate, updateLeafWalls } = await import('../src/ultimates/leaf.js');
 const { serializeLateUltimates, applyLateUltimates } = await import('../src/ultimates/hud_sync.js');
 const { activeToolBeacons, activeToolWalls, activeToolPads, activeSlidePatches } = await import('../src/physics/shared.js');
 const { serializeLateToolsAndPatches, applyLateToolsAndPatches, clearAllDeployedTools, deployPlayerTool } = await import('../src/physics/tools.js');
@@ -34,6 +35,7 @@ function makePlayer(id, team, role, color) {
     facingAngle: 0,
     onCanopy: false,
     toolCooldown: 0,
+    leafChannelTimer: 0,
     leafUltTimer: 0,
     leafUltMaxDuration: 0,
     leafUltSpeedMult: 1,
@@ -220,6 +222,56 @@ test('ultimates : serializeLateUltimates / applyLateUltimates', () => {
   assert.equal(reserialized.waterWaves.length, 1);
   assert.equal(reserialized.waterWaves[0].evolved, true);
   assert.deepEqual(reserialized.waterWaves[0].hitPlayerIds, ['enemy_C']);
+
+  clearAllUltimates();
+});
+
+test('leaf ultimate : canalisation 1s, lancement, interruption et late-join', () => {
+  players.length = 0;
+  const caster = makePlayer('ally_C', 'ally', 'C', 'green');
+  players.push(caster);
+  clearAllUltimates();
+
+  // 1. Spawn -> phase channeling, figée sur place, 0 nœud planté
+  spawnLeafWallUltimate(caster, 0.25);
+  assert.equal(activeLeafWalls.length, 1);
+  assert.equal(activeLeafWalls[0].phase, 'channeling');
+  assert.equal(caster.leafChannelTimer, 1.0);
+  assert.equal(caster.leafUltTimer, 0);
+  assert.equal(activeLeafWalls[0].nodes.length, 0);
+
+  // 2. À mi-canalisation (0.5s) : toujours en channeling
+  updateLeafWalls(0.5);
+  assert.equal(activeLeafWalls[0].phase, 'channeling');
+  assert.ok(Math.abs(caster.leafChannelTimer - 0.5) < 1e-4);
+  assert.equal(activeLeafWalls[0].nodes.length, 0);
+
+  // 3. Round-trip late-join pendant la canalisation
+  const snap = serializeLateUltimates();
+  assert.equal(snap.leafWalls[0].phase, 'channeling');
+  assert.ok(Math.abs(snap.leafWalls[0].channelTimer - 0.5) < 1e-4);
+  caster.leafChannelTimer = 0;
+  applyLateUltimates(snap);
+  assert.equal(activeLeafWalls.length, 1);
+  assert.equal(activeLeafWalls[0].phase, 'channeling');
+  assert.ok(Math.abs(caster.leafChannelTimer - 0.5) < 1e-4);
+
+  // 4. Fin de canalisation -> passage en sprinting + 1er germe planté
+  updateLeafWalls(0.6);
+  assert.equal(activeLeafWalls[0].phase, 'sprinting');
+  assert.equal(caster.leafChannelTimer, 0);
+  assert.ok(caster.leafUltTimer > 0);
+  assert.equal(activeLeafWalls[0].nodes.length, 1);
+
+  // 5. Interruption si la joueuse est assise pendant la canalisation
+  clearAllUltimates();
+  caster.state = 'standing';
+  caster.leafUltTimer = 0;
+  spawnLeafWallUltimate(caster, 0);
+  caster.state = 'sitting';
+  updateLeafWalls(0.1);
+  assert.equal(activeLeafWalls.length, 0);
+  assert.equal(caster.leafChannelTimer, 0);
 
   clearAllUltimates();
 });

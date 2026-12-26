@@ -2,6 +2,7 @@ import { ctx } from '../state.js';
 import { scene, spawnParticles } from '../render3d.js';
 import { getStructureSurfaceY } from '../world.js';
 import {
+  LEAF_ULT_CHANNEL_DURATION,
   LEAF_ULT_SPRINT_DURATION,
   LEAF_ULT_GROW_DELAY,
   LEAF_ULT_WALL_DURATION,
@@ -85,7 +86,10 @@ export function createLeafWallRecord(caster, evolved) {
     casterId: caster.id,
     team: caster.team,
     evolved: !!evolved,
-    phase: 'sprinting',
+    phase: 'channeling',
+    channelTimer: LEAF_ULT_CHANNEL_DURATION,
+    channelMaxDuration: LEAF_ULT_CHANNEL_DURATION,
+    aimAngle: caster.facingAngle,
     sprintTimer: sprintDur,
     sprintMaxDuration: sprintDur,
     growDelayTimer: LEAF_ULT_GROW_DELAY,

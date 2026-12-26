@@ -130,8 +130,8 @@ function dispatchUltByColor(p, resolvedAimAngle, evolved, lockFireAim, teamLabel
     spawnLeafWallUltimate(p, resolvedAimAngle);
     ctx.api.broadcastToast(
       evolved
-        ? `🌿🌟 <strong>ULTIMATE FEUILLE ÉVOLUÉ !</strong> ${teamLabel} ${p.role} sprinte à <strong>4.2x (3.5s)</strong> et sème un grand <strong>Mur Organique (8s)</strong> !`
-        : `🌿 <strong>ULTIMATE FEUILLE !</strong> ${teamLabel} ${p.role} sprinte à <strong>3x vitesse (2s)</strong> et sème un <strong>Mur de Bois (4s)</strong> !`,
+        ? `🌿🌟 <strong>ULTIMATE FEUILLE ÉVOLUÉ !</strong> ${teamLabel} ${p.role} canalise <strong>1s</strong> puis surfe à <strong>4.2x (3.5s)</strong> et sème un grand <strong>Mur Organique (8s)</strong> !`
+        : `🌿 <strong>ULTIMATE FEUILLE !</strong> ${teamLabel} ${p.role} canalise <strong>1s</strong> puis surfe à <strong>3x (2s)</strong> et sème un <strong>Mur de Bois (4s)</strong> !`,
       3400
     );
     return;

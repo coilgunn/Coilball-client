@@ -11,8 +11,20 @@ import {
   buildHeadAndHair
 } from './player_parts.js';
 import { buildPlayerPowerSockets } from './player_sockets.js';
-import { buildUltimateFxMeshes } from './player_anim.js';
+import { buildUltimateFxMeshes } from './player_ult_fx.js';
 import { loadCharacterTemplate, instantiateRiggedCharacter } from './glb_loader.js';
+
+function createCurvedPatchGeometry(width, height, segX, segY, curveStrength) {
+  const geo = new THREE.PlaneGeometry(width, height, segX, segY);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    pos.setZ(i, -(x * x) * curveStrength);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
 
 function createStealthRegistry() {
   const stealthMaterials = [];
@@ -202,11 +214,52 @@ export function createPlayerMesh(team, role) {
         for (let i = 0; i < proceduralMeshes.length; i++) {
           proceduralMeshes[i].visible = false;
         }
-        // Ajuster le dossard et le badge rôle sur le maillot humain
-        backDisc.position.set(0, 1.72, -0.23);
-        backDisc.scale.setScalar(0.84);
-        chestPlane.position.set(0, 1.72, 0.21);
-        chestPlane.scale.setScalar(0.76);
+        // Écussons courbés cousus au maillot et attachés à Spine2 (suivent les mouvements du torse)
+        const backTex = meshObj.backDiscMat.map;
+        const jerseyBackMat = regStealthMat(
+          new THREE.MeshToonMaterial({
+            map: backTex,
+            gradientMap: renderState.animeGradientMap,
+            transparent: true,
+            alphaTest: 0.12,
+            emissive: 0xffffff,
+            emissiveMap: backTex,
+            emissiveIntensity: 0.42,
+            side: THREE.FrontSide
+          }),
+          true
+        );
+        backDisc.geometry = createCurvedPatchGeometry(0.54, 0.54, 10, 6, 0.52);
+        backDisc.material = jerseyBackMat;
+        meshObj.backDiscMat = jerseyBackMat;
+        backDisc.position.set(0, 0, rig.torsoMetrics.backZ - 0.018);
+        backDisc.rotation.set(0, Math.PI, 0);
+        backDisc.scale.setScalar(1);
+        rig.torsoAnchor.add(backDisc);
+
+        const chestTex = chestPlane.material && chestPlane.material.map;
+        if (chestTex) {
+          const jerseyChestMat = regStealthMat(
+            new THREE.MeshToonMaterial({
+              map: chestTex,
+              gradientMap: renderState.animeGradientMap,
+              transparent: true,
+              alphaTest: 0.12,
+              emissive: 0xffffff,
+              emissiveMap: chestTex,
+              emissiveIntensity: 0.36,
+              side: THREE.FrontSide
+            }),
+            true
+          );
+          chestPlane.material = jerseyChestMat;
+        }
+        chestPlane.geometry = createCurvedPatchGeometry(0.24, 0.24, 6, 4, 0.60);
+        chestPlane.position.set(0, 0.02, rig.torsoMetrics.frontZ + 0.018);
+        chestPlane.rotation.set(0, 0, 0);
+        chestPlane.scale.setScalar(1);
+        rig.torsoAnchor.add(chestPlane);
+
         applyMeshStealthAlpha(meshObj, meshObj.stealthAlpha);
       })
       .catch((err) => {
@@ -272,6 +325,7 @@ function createPlayerRecord(team, role) {
     ultShotsUsed: 0,
     ultCooldown: 0,
     activeReactivableWave: null,
+    leafChannelTimer: 0,
     leafUltTimer: 0,
     leafUltMaxDuration: 2.0,
     leafUltSpeedMult: 3.0,
@@ -295,7 +349,11 @@ export function initPlayers() {
 
 export function applyPlayerColor(player, colorKey) {
   player.color = colorKey;
-  player.mesh.backDiscMat.map = getDossardTexture(colorKey);
+  const tex = getDossardTexture(colorKey);
+  player.mesh.backDiscMat.map = tex;
+  if ('emissiveMap' in player.mesh.backDiscMat) {
+    player.mesh.backDiscMat.emissiveMap = tex;
+  }
   player.mesh.backDiscMat.needsUpdate = true;
 }
 

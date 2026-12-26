@@ -122,6 +122,7 @@ export const state = {
   tutorialPreserveStep: false,
   tutorialIntroVisible: false,
   tutorialShopGuideStep: 0,
+  tutorialRule1Hint: null,
   practiceCursorFree: false,
   preTutorialMapId: 'classic',
   restoreMapAfterTutorial: false,

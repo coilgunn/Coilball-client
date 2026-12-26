@@ -91,6 +91,7 @@ function setupStepUltimate(allyG, allyC, allyD, enemyD) {
     pl.ultUsed = false;
     pl.ultCooldown = 0;
     pl.ultShotsUsed = 0;
+    pl.leafChannelTimer = 0;
     pl.leafUltTimer = 0;
     pl.waterShieldTimer = 0;
     pl.state = 'standing';

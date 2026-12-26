@@ -138,25 +138,35 @@ export function getDossardTexture(colorKey) {
   canvas.height = 256;
   const c2d = canvas.getContext('2d');
 
-  // Contour encre manga noir extérieur
+  // Contour encre manga noir extérieur (écusson cousu)
   c2d.beginPath();
   c2d.arc(128, 128, 122, 0, Math.PI * 2);
   c2d.fillStyle = '#0f172a';
   c2d.fill();
 
-  // Disque de couleur principal
+  // Anneau blanc cassé style maillot sportif
   c2d.beginPath();
-  c2d.arc(128, 128, 110, 0, Math.PI * 2);
+  c2d.arc(128, 128, 112, 0, Math.PI * 2);
   c2d.fillStyle = info.css;
   c2d.fill();
-  c2d.lineWidth = 11;
-  c2d.strokeStyle = '#ffffff';
+  c2d.lineWidth = 9;
+  c2d.strokeStyle = '#f8fafc';
   c2d.stroke();
+
+  // Couture intérieure en pointillés façon patch brodé
+  c2d.save();
+  c2d.beginPath();
+  c2d.arc(128, 128, 98, 0, Math.PI * 2);
+  c2d.setLineDash([8, 7]);
+  c2d.lineWidth = 3;
+  c2d.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+  c2d.stroke();
+  c2d.restore();
 
   // Reflet cel-shaded anime en haut à gauche du dossard
   c2d.beginPath();
-  c2d.arc(92, 84, 34, 0, Math.PI * 2);
-  c2d.fillStyle = 'rgba(255, 255, 255, 0.18)';
+  c2d.arc(92, 84, 32, 0, Math.PI * 2);
+  c2d.fillStyle = 'rgba(255, 255, 255, 0.16)';
   c2d.fill();
 
   // Symbole élémentaire anime (Flamme sur Rouge, Goutte sur Bleu, Feuille sur Vert)
@@ -167,28 +177,52 @@ export function getDossardTexture(colorKey) {
   return tex;
 }
 
+function drawRoundedRectPath(c2d, x, y, w, h, r) {
+  c2d.beginPath();
+  c2d.moveTo(x + r, y);
+  c2d.lineTo(x + w - r, y);
+  c2d.quadraticCurveTo(x + w, y, x + w, y + r);
+  c2d.lineTo(x + w, y + h - r);
+  c2d.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c2d.lineTo(x + r, y + h);
+  c2d.quadraticCurveTo(x, y + h, x, y + h - r);
+  c2d.lineTo(x, y + r);
+  c2d.quadraticCurveTo(x, y, x + r, y);
+  c2d.closePath();
+}
+
 export function createChestRoleTexture(roleLetter, isAlly) {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
   const c2d = canvas.getContext('2d');
 
+  // Écusson sportif arrondi à coins transparents
+  drawRoundedRectPath(c2d, 8, 8, 112, 112, 28);
   c2d.fillStyle = isAlly ? '#fffbeb' : '#1e1b4b';
-  c2d.fillRect(0, 0, 128, 128);
-
+  c2d.fill();
+  c2d.lineWidth = 8;
   c2d.strokeStyle = '#0f172a';
-  c2d.lineWidth = 10;
-  c2d.strokeRect(5, 5, 118, 118);
+  c2d.stroke();
 
+  drawRoundedRectPath(c2d, 16, 16, 96, 96, 22);
+  c2d.lineWidth = 5;
   c2d.strokeStyle = isAlly ? '#f59e0b' : '#c084fc';
-  c2d.lineWidth = 6;
-  c2d.strokeRect(14, 14, 100, 100);
+  c2d.stroke();
+
+  c2d.save();
+  drawRoundedRectPath(c2d, 23, 23, 82, 82, 16);
+  c2d.setLineDash([5, 5]);
+  c2d.lineWidth = 2;
+  c2d.strokeStyle = isAlly ? 'rgba(180, 83, 9, 0.35)' : 'rgba(243, 232, 255, 0.35)';
+  c2d.stroke();
+  c2d.restore();
 
   c2d.fillStyle = isAlly ? '#b45309' : '#f3e8ff';
-  c2d.font = '900 72px Segoe UI, sans-serif';
+  c2d.font = '900 66px Segoe UI, sans-serif';
   c2d.textAlign = 'center';
   c2d.textBaseline = 'middle';
-  c2d.fillText(roleLetter, 64, 68);
+  c2d.fillText(roleLetter, 64, 67);
 
   return new THREE.CanvasTexture(canvas);
 }

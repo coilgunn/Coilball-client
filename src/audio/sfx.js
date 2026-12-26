@@ -254,6 +254,12 @@ const SOUND_LIBRARY = {
     noise(dest, { dur: 0.18, vol: 0.22 * g, filterFreq: 2200, filterEnd: 380 });
     arpeggio(dest, opts.ally ? [80, 83, 88, 95] : [74, 71, 67], { start: 0.03, step: 0.035, dur: 0.2, vol: 0.14 * g, shimmer: !!opts.ally });
   },
+  ult_leaf_channel(dest, g, opts) {
+    const evo = !!opts.evolved;
+    tone(dest, { type: 'triangle', freq: 95, freqEnd: evo ? 280 : 240, dur: 0.92, vol: (evo ? 0.2 : 0.16) * g, attack: 0.12 });
+    tone(dest, { type: 'sine', freq: 65, freqEnd: 145, dur: 0.92, vol: 0.14 * g, attack: 0.15 });
+    arpeggio(dest, evo ? [62, 66, 69, 74, 78] : [62, 66, 69, 74], { step: 0.16, dur: 0.25, vol: 0.1 * g, type: 'triangle', shimmer: evo });
+  },
   ult_leaf_sprint(dest, g, opts) {
     const notes = opts.evolved ? [74, 78, 81, 86, 90, 93] : [74, 78, 81, 86, 90];
     arpeggio(dest, notes, { step: 0.04, dur: 0.22, vol: 0.15 * g, type: 'triangle', shimmer: true });

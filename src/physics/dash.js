@@ -65,7 +65,7 @@ export function getPlayerDashParams(p) {
 }
 
 export function triggerBoomerangReturn(p) {
-  if (!p || !p.boomerangOrigin || p.boomerangWindow <= 0 || p.state !== 'standing' || p.carryingBall) {
+  if (!p || !p.boomerangOrigin || p.boomerangWindow <= 0 || p.state !== 'standing' || p.carryingBall || (p.leafChannelTimer || 0) > 0) {
     return false;
   }
   const orig = p.boomerangOrigin;
@@ -98,7 +98,7 @@ export function triggerBoomerangReturn(p) {
 }
 
 export function executePlayerDash(p, dirX, dirZ, { isHuman = false } = {}) {
-  if (!p || p.state !== 'standing' || p.carryingBall || p.isAirborne || p.isLaunching) return false;
+  if (!p || p.state !== 'standing' || p.carryingBall || p.isAirborne || p.isLaunching || (p.leafChannelTimer || 0) > 0) return false;
   if (p.dashCooldown > 0 || p.dashTimer > 0) return false;
   const len = Math.hypot(dirX, dirZ);
   if (len < 0.001) return false;
@@ -235,7 +235,7 @@ export function triggerDash(overrideAngle = null) {
 export function triggerJump(fromNetwork = false, targetPlayer = null, remoteMomentum = null) {
   if (state.phase !== 'play') return false;
   const p = targetPlayer || getPlayer(state.myTeam, state.controlledRole);
-  if (!p || p.state !== 'standing' || p.isAirborne || p.isLaunching) return false;
+  if (!p || p.state !== 'standing' || p.isAirborne || p.isLaunching || (p.leafChannelTimer || 0) > 0) return false;
   if ((p.jumpCooldown || 0) > 0) return false;
   if (!state.teams[p.team]?.teamJump) return false;
 

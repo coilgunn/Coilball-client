@@ -25,6 +25,13 @@ function resolveUltHudDisplay(p, meta) {
       sub: 'Appuyez sur R pour ramener les joueuses touchées !'
     };
   }
+  if (p.leafChannelTimer > 0) {
+    return {
+      classes: ['ult-ready-green', 'ult-preview-active'],
+      title: `🌿 Canalisation... (${p.leafChannelTimer.toFixed(1)}s)`,
+      sub: 'Figée sur place — la branche surgit avant le surf !'
+    };
+  }
   if (p.leafUltTimer > 0) {
     const mult = p.leafUltSpeedMult || LEAF_ULT_SPEED_MULT;
     return {

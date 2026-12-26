@@ -77,6 +77,7 @@ export function resetPlayerDashAndUltState(p) {
   p.ultShotsUsed = 0;
   p.ultCooldown = 0;
   p.activeReactivableWave = null;
+  p.leafChannelTimer = 0;
   p.leafUltTimer = 0;
   p.leafUltMaxDuration = 2.0;
   p.leafUltSpeedMult = 3.0;

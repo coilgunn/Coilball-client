@@ -4,6 +4,8 @@ import {
   CANOPY_SPEC,
   JUNGLE_OBSTACLES,
   JUNGLE_WALLS,
+  TUTORIAL_RECON_STREAM,
+  isTutorialReconStreamActive,
   getTerrainY,
   enforceCanopyRails,
   pushOutAABB,
@@ -169,6 +171,12 @@ function pushOutGroundLandmarks(pos, entityRadius, bounceVel, skipGroundLandmark
     const obsMaxY = obs.kind === 'gazebo' ? 999 : obs.kind === 'waterfall' ? 25.0 : groundY + 3.8;
     if (yRef >= obsMaxY) continue;
     pushOutFromCircleObstacle(pos, obs.x, obs.z, obs.radius + entityRadius, bounceVel);
+  }
+
+  if (!skipGroundLandmarks && isTutorialReconStreamActive()) {
+    for (let i = 0; i < TUTORIAL_RECON_STREAM.segments.length; i++) {
+      pushOutFromSegment(pos, TUTORIAL_RECON_STREAM.segments[i], TUTORIAL_RECON_STREAM.radius, entityRadius, bounceVel);
+    }
   }
 
   if (state.mapId === 'saint-viateur') {

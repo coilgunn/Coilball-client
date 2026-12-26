@@ -68,6 +68,13 @@ function stepInactiveOrBoostedAI(p, dt) {
     return true;
   }
 
+  if ((p.leafChannelTimer || 0) > 0 && p.state === 'standing' && !p.carryingBall) {
+    p.dashTimer = 0;
+    p.slideGlideTimer = 0;
+    ctx.api.stepCharacterVerticalPhysics(p, 0, 0, dt, false);
+    return true;
+  }
+
   if (p.padBoostTimer > 0) {
     p.padBoostTimer = Math.max(0, p.padBoostTimer - dt);
     const vx = p.padDirX * PAD_DASH_SPEED;

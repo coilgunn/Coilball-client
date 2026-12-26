@@ -7,6 +7,7 @@ export const FIRE_ULT_SPEED = 520.0; // Voyage quasi instantané
 export const FIRE_ULT_BEAM_RADIUS = 0.78;
 export const FIRE_ULT_LINGER = 0.28;
 
+export const LEAF_ULT_CHANNEL_DURATION = 1.0;
 export const LEAF_ULT_SPRINT_DURATION = 2.0;
 export const LEAF_ULT_SPEED_MULT = 3.0;
 export const LEAF_ULT_GROW_DELAY = 1.0;
@@ -64,7 +65,10 @@ export function clearAllUltimates() {
   const playersList = ctx.entities && ctx.entities.players;
   if (Array.isArray(playersList)) {
     for (let i = 0; i < playersList.length; i++) {
-      if (playersList[i]) playersList[i].ultAnim = null;
+      if (playersList[i]) {
+        playersList[i].ultAnim = null;
+        playersList[i].leafChannelTimer = 0;
+      }
     }
   }
   hideUltimatePreview();
@@ -88,8 +92,8 @@ export function getUltimateMeta(colorKey, p = null) {
       name: evo ? 'Sprint Sylvestre Évolué' : 'Sprint Sylvestre & Mur de Bois',
       icon: '🌿',
       desc: evo
-        ? 'Vitesse 4.2x (3.5s) → mur géant densément noué bloquant totalement la vue (8s) !'
-        : 'Vitesse 3x (2s) semant des germes → +1s pousse un mur de branches (4s)',
+        ? 'Canalisation 1s (figée sur place) → surf 4.2x (3.5s) → mur géant densément noué bloquant totalement la vue (8s) !'
+        : 'Canalisation 1s (figée sur place) → surf 3x (2s) semant des germes → +1s pousse un mur de branches (4s)',
       hex: 0x22c55e
     };
   }

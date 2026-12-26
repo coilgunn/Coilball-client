@@ -112,6 +112,7 @@ function handleRule1Lock(ally, enemy) {
     pl.airSource = null;
     pl.isLaunching = false;
     pl.dashTimer = 0;
+    pl.leafChannelTimer = 0;
     pl.leafUltTimer = 0;
     const surf = getStructureSurfaceY(pl.pos.x, pl.pos.z, !!pl.onCanopy);
     pl.onCanopy = surf.zone !== 'ground';

@@ -143,7 +143,16 @@ function updatePlayerBodyTiltAndTrail(p, isSlidePose, dt) {
 
 function updatePlayerRingAndAura(p, isMyTeam, inBush, groundUnderY, nowSec, dt) {
   if (p.mesh.leafAuraGroup) {
-    if (p.leafUltTimer > 0 && p.state === 'standing' && !p.carryingBall) {
+    if (p.leafChannelTimer > 0 && p.state === 'standing' && !p.carryingBall) {
+      const chProg = Math.min(1, Math.max(0, 1 - p.leafChannelTimer));
+      p.mesh.leafAuraGroup.visible = true;
+      p.mesh.leafAuraGroup.position.y = groundUnderY + 0.055 - p.pos.y;
+      p.mesh.leafAuraGroup.rotation.y -= dt * (4.0 + chProg * 8.0);
+      p.mesh.leafAuraGroup.scale.setScalar((1.32 - chProg * 0.34) + 0.08 * Math.sin(nowSec * 22));
+      p.mesh.leafAuraMat.color.setHex(chProg > 0.62 ? 0xfacc15 : 0x86efac);
+      p.mesh.leafAuraMat.opacity = 0.62 + chProg * 0.32;
+      if (Math.random() < 0.45) spawnParticles(p.pos, chProg > 0.62 ? 0xfacc15 : 0x4ade80, 1);
+    } else if (p.leafUltTimer > 0 && p.state === 'standing' && !p.carryingBall) {
       p.mesh.leafAuraGroup.visible = true;
       p.mesh.leafAuraGroup.position.y = groundUnderY + 0.055 - p.pos.y;
       p.mesh.leafAuraGroup.rotation.y += dt * 5.0;
@@ -198,7 +207,7 @@ function syncSinglePlayerMesh(p, nowSec, dt) {
 
   if (p.mesh.rig) {
     updateRiggedPlayerAnimation(p, isSlidePose, nowSec, dt, spawnParticles);
-    if (p.ultAnim) {
+    if (p.ultAnim || p.leafChannelTimer > 0 || p.leafUltTimer > 0) {
       p.mesh.bodyGroup.rotation.x = THREE.MathUtils.lerp(p.mesh.bodyGroup.rotation.x, 0, 14 * dt);
       p.mesh.bodyGroup.rotation.z = THREE.MathUtils.lerp(p.mesh.bodyGroup.rotation.z, 0, 14 * dt);
     } else {

@@ -173,7 +173,7 @@ export function spawnWaterWaveUltimate(caster, aimAngle, evolvedOverride = null,
     type: 'water_wave',
     evolved: !!evolved,
     elapsed: 0,
-    duration: evolved ? 1.05 : 0.90
+    duration: evolved ? 1.15 : 1.05
   };
 
   const waveObj = {
@@ -245,7 +245,7 @@ export function triggerWaterWavePull(caster) {
   caster.ultAnim = {
     type: 'water_pull',
     elapsed: 0,
-    duration: 0.65
+    duration: 0.72
   };
   ctx.api.broadcastToast(
     pulledCount > 0

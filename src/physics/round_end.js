@@ -35,6 +35,7 @@ export function sitDownPlayer(player) {
   player.airSource = null;
   player.isLaunching = false;
   player.launchBoostTimer = 0;
+  player.leafChannelTimer = 0;
   player.leafUltTimer = 0;
   if (player.team === state.myTeam && player.role === state.controlledRole) {
     if (state.ultPreviewActive) cancelUltimatePreview(false);

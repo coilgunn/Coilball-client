@@ -1,5 +1,9 @@
 import { FIELD, state, ctx } from '../state.js';
-import { distSqPointToSegment2D } from '../world.js';
+import {
+  TUTORIAL_RECON_STREAM,
+  isTutorialReconStreamActive,
+  distSqPointToSegment2D
+} from '../world.js';
 import {
   NAV_CELL_SIZE,
   NAV_ENTITY_RADIUS,
@@ -131,6 +135,13 @@ function stampDynamicWalls() {
         const b = i < wall.nodes.length - 1 ? wall.nodes[i + 1] : a;
         stampCapsuleDynamic(a.x, a.z, b.x, b.z, rad);
       }
+    }
+  }
+  if (isTutorialReconStreamActive()) {
+    const rad = TUTORIAL_RECON_STREAM.radius + NAV_ENTITY_RADIUS;
+    for (let i = 0; i < TUTORIAL_RECON_STREAM.segments.length; i++) {
+      const seg = TUTORIAL_RECON_STREAM.segments[i];
+      stampCapsuleDynamic(seg.ax, seg.az, seg.bx, seg.bz, rad);
     }
   }
 }

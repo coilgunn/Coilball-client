@@ -167,9 +167,26 @@ export function applyHumanMovement(p, moveForward, moveRight, camYaw, dt, isAeri
   if (p.carryingBall) {
     p.dashTimer = 0;
     p.slideGlideTimer = 0;
+    p.leafChannelTimer = 0;
     p.leafUltTimer = 0;
     p.boomerangWindow = 0;
     p.boomerangOrigin = null;
+  }
+
+  if (p.leafChannelTimer > 0 && !p.carryingBall && p.state === 'standing') {
+    p.dashTimer = 0;
+    p.slideGlideTimer = 0;
+    p.padBoostTimer = 0;
+    const camForwardX = -Math.sin(camYaw);
+    const camForwardZ = -Math.cos(camYaw);
+    const vx = camForwardX * moveForward - camForwardZ * moveRight;
+    const vz = camForwardZ * moveForward + camForwardX * moveRight;
+    _moveTmp.vx = vx;
+    _moveTmp.vz = vz;
+    _moveTmp.len = Math.hypot(vx, vz);
+    applyHumanFacing(p, _moveTmp, camYaw, dt, isAerialLocal);
+    stepCharacterVerticalPhysics(p, 0, 0, dt, false);
+    return;
   }
 
   if (p.padBoostTimer > 0 && !p.isAirborne && !p.isLaunching) {
@@ -254,6 +271,10 @@ export function stepPlayerCooldowns(p, dt) {
     p.dashMomentumGrace = 0;
   }
   if (p.launchBoostTimer > 0) p.launchBoostTimer = Math.max(0, p.launchBoostTimer - dt);
+  if (p.leafChannelTimer > 0) {
+    p.leafChannelTimer = Math.max(0, p.leafChannelTimer - dt);
+    if (p.carryingBall || p.state !== 'standing') p.leafChannelTimer = 0;
+  }
   if (p.leafUltTimer > 0) {
     p.leafUltTimer = Math.max(0, p.leafUltTimer - dt);
     if (p.carryingBall || p.state !== 'standing') p.leafUltTimer = 0;
@@ -269,6 +290,7 @@ export function stepPlayerCooldowns(p, dt) {
 
 export function updateMobaStuckDetection(myControlled, dt) {
   const busy =
+    myControlled.leafChannelTimer > 0 ||
     myControlled.dashTimer > 0 ||
     myControlled.padBoostTimer > 0 ||
     myControlled.isAirborne ||

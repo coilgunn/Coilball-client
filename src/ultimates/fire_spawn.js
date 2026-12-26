@@ -188,7 +188,7 @@ export function spawnFireLaserUltimate(caster, aimAngle, evolved = false, lockAi
     phase: 'charge',
     elapsed: 0,
     chargeDur: castDelay,
-    fireDur: FIRE_ULT_LINGER + 0.42,
+    fireDur: FIRE_ULT_LINGER + 0.55,
     evolved: !!evolved
   };
 

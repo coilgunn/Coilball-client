@@ -4,6 +4,8 @@ import {
   CANOPY_SPEC,
   JUNGLE_OBSTACLES,
   JUNGLE_WALLS,
+  TUTORIAL_RECON_STREAM,
+  isTutorialReconStreamActive,
   distSqPointToSegment2D,
   getTerrainY
 } from '../world.js';
@@ -34,6 +36,17 @@ function isBlockedByJungleGeometry(x, z, rNav) {
     const dz = z - obs.z;
     if (dx * dx + dz * dz < minDist * minDist) {
       return true;
+    }
+  }
+
+  if (isTutorialReconStreamActive()) {
+    const minDist = TUTORIAL_RECON_STREAM.radius + rNav;
+    const minDistSq = minDist * minDist;
+    for (let i = 0; i < TUTORIAL_RECON_STREAM.segments.length; i++) {
+      const seg = TUTORIAL_RECON_STREAM.segments[i];
+      if (distSqPointToSegment2D(x, z, seg.ax, seg.az, seg.bx, seg.bz) < minDistSq) {
+        return true;
+      }
     }
   }
 
@@ -103,6 +116,17 @@ function isBlockedByParkLandmarks(x, z, rNav) {
   if (mapId === 'saint-viateur') return isBlockedBySaintViateur(x, z, rNav);
   if (mapId === 'lafontaine') return isBlockedByLafontaine(x, z, rNav);
   if (mapId === 'mont-royal') return isBlockedByMontRoyal(x, z, rNav);
+  if (isTutorialReconStreamActive()) {
+    const minDist = TUTORIAL_RECON_STREAM.radius + rNav;
+    const minDistSq = minDist * minDist;
+    for (let i = 0; i < TUTORIAL_RECON_STREAM.segments.length; i++) {
+      const seg = TUTORIAL_RECON_STREAM.segments[i];
+      if (distSqPointToSegment2D(x, z, seg.ax, seg.az, seg.bx, seg.bz) < minDistSq) {
+        return true;
+      }
+    }
+  }
+
   return false;
 }
 
@@ -164,6 +188,17 @@ export function isDynamicPointBlocked(x, z, rNav = NAV_ENTITY_RADIUS) {
         if (distSqPointToSegment2D(x, z, a.x, a.z, b.x, b.z) < minDistSq) {
           return true;
         }
+      }
+    }
+  }
+
+  if (isTutorialReconStreamActive()) {
+    const minDist = TUTORIAL_RECON_STREAM.radius + rNav;
+    const minDistSq = minDist * minDist;
+    for (let i = 0; i < TUTORIAL_RECON_STREAM.segments.length; i++) {
+      const seg = TUTORIAL_RECON_STREAM.segments[i];
+      if (distSqPointToSegment2D(x, z, seg.ax, seg.az, seg.bx, seg.bz) < minDistSq) {
+        return true;
       }
     }
   }

@@ -19,7 +19,7 @@ import {
   isPointInJungleBush,
   updateTeamVisionState
 } from '../world.js';
-import { LEAF_ULT_GROW_DELAY, LEAF_ULT_SPEED_MULT, LEAF_ULT_SPRINT_DURATION, LEAF_ULT_WALL_DURATION, activeLeafWalls } from '../ultimates.js';
+import { LEAF_ULT_CHANNEL_DURATION, LEAF_ULT_GROW_DELAY, LEAF_ULT_SPEED_MULT, LEAF_ULT_SPRINT_DURATION, LEAF_ULT_WALL_DURATION, activeLeafWalls } from '../ultimates.js';
 import { getRoleHumanController } from '../net.js';
 import {
   uiState,
@@ -53,6 +53,20 @@ function renderFloatingLabelDOM(lbl, data) {
 }
 
 function updatePlayerLeafOrBoomerangBadge(p, controlled, showInPlay) {
+  if (showInPlay && p.leafChannelTimer > 0 && p.state === 'standing' && !p.carryingBall) {
+    const prog = 1 - Math.max(0, p.leafChannelTimer) / LEAF_ULT_CHANNEL_DURATION;
+    badgePos.x = p.pos.x;
+    badgePos.y = p.pos.y + 1.55;
+    badgePos.z = p.pos.z;
+    updateLeafDurationBadge(
+      p.mesh.leafBadge,
+      badgePos,
+      `🌿 Canalisation · ${p.leafChannelTimer.toFixed(1)}s`,
+      prog,
+      'sprouting'
+    );
+    return;
+  }
   if (showInPlay && p.leafUltTimer > 0 && p.state === 'standing' && !p.carryingBall) {
     const sMult = p.leafUltSpeedMult || LEAF_ULT_SPEED_MULT;
     const sMax = p.leafUltMaxDuration || LEAF_ULT_SPRINT_DURATION;
@@ -187,7 +201,7 @@ function updateLeafWallBadges(showInPlay) {
   if (showInPlay && activeLeafWalls.length > 0) {
     for (let w = 0; w < activeLeafWalls.length; w++) {
       const wall = activeLeafWalls[w];
-      if (!wall || wall.nodes.length === 0 || wall.phase === 'sprinting') continue;
+      if (!wall || wall.nodes.length === 0 || wall.phase === 'channeling' || wall.phase === 'sprinting') continue;
       if (wall.phase === 'germinating') {
         const rem = Math.max(0, wall.growDelayTimer);
         updateLeafWallBadgeInView(getLeafWallBadge(wallBadgeIdx++), wall, `🌱 Mur ${rem.toFixed(1)}s`, 1 - rem / LEAF_ULT_GROW_DELAY, 'sprouting');

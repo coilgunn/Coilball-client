@@ -1,6 +1,7 @@
 import { ctx } from '../state.js';
 import { players } from '../render3d.js';
 import {
+  LEAF_ULT_CHANNEL_DURATION,
   LEAF_ULT_SPEED_MULT,
   activeFireLasers,
   activeLeafWalls,
@@ -42,6 +43,8 @@ export function serializeLateUltimates() {
       casterId: w.casterId,
       evolved: !!w.evolved,
       phase: w.phase,
+      channelTimer: w.channelTimer || 0,
+      channelMaxDuration: w.channelMaxDuration || LEAF_ULT_CHANNEL_DURATION,
       sprintTimer: w.sprintTimer,
       sprintMaxDuration: w.sprintMaxDuration,
       growDelayTimer: w.growDelayTimer,
@@ -121,13 +124,20 @@ function applyLateLeafWalls(leafWalls) {
       plantLeafSproutNode(wall, nodes[n].x, nodes[n].y, nodes[n].z);
     }
     wall.phase = sw.phase;
+    wall.channelTimer = typeof sw.channelTimer === 'number' ? sw.channelTimer : 0;
+    wall.channelMaxDuration = sw.channelMaxDuration || LEAF_ULT_CHANNEL_DURATION;
     wall.sprintTimer = sw.sprintTimer;
     wall.sprintMaxDuration = sw.sprintMaxDuration;
     wall.growDelayTimer = sw.growDelayTimer;
     wall.wallTimer = sw.wallTimer;
     wall.wallMaxDuration = sw.wallMaxDuration;
     wall.growAnim = sw.growAnim || 0;
-    if (wall.phase === 'sprinting') {
+    if (wall.phase === 'channeling') {
+      caster.leafChannelTimer = Math.max(0, wall.channelTimer);
+      caster.leafUltTimer = 0;
+      caster.leafUltMaxDuration = sw.sprintMaxDuration;
+      caster.leafUltSpeedMult = sw.evolved ? 4.2 : LEAF_ULT_SPEED_MULT;
+    } else if (wall.phase === 'sprinting') {
       caster.leafUltTimer = Math.max(0, sw.sprintTimer);
       caster.leafUltMaxDuration = sw.sprintMaxDuration;
       caster.leafUltSpeedMult = sw.evolved ? 4.2 : LEAF_ULT_SPEED_MULT;

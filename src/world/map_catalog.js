@@ -1,4 +1,33 @@
-import { state } from '../state.js';
+import { TUTORIAL_STEPS, state } from '../state.js';
+
+const TUTORIAL_RECON_STREAM_PTS = [
+  [16.8, -33.2],
+  [9.2, -33.2],
+  [6.6, -30.8],
+  [6.6, -25.2],
+  [9.2, -22.8],
+  [16.8, -22.8]
+];
+
+export const TUTORIAL_RECON_STREAM = {
+  radius: 1.35,
+  pts: TUTORIAL_RECON_STREAM_PTS,
+  segments: TUTORIAL_RECON_STREAM_PTS.slice(0, -1).map(([ax, az], i) => ({
+    ax,
+    az,
+    bx: TUTORIAL_RECON_STREAM_PTS[i + 1][0],
+    bz: TUTORIAL_RECON_STREAM_PTS[i + 1][1]
+  })),
+  backBeaconPos: { x: 20.5, z: -28 }
+};
+
+export function isTutorialReconStreamActive() {
+  return (
+    state.mode === 'tutorial' &&
+    state.mapId === 'tutorial' &&
+    state.tutorialStep === TUTORIAL_STEPS.TRIANGLE
+  );
+}
 
 function buildRiftWallChains() {
   const allyChains = [

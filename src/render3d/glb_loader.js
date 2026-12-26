@@ -344,9 +344,11 @@ export function instantiateRiggedCharacter(template, { team, role, gradientMap, 
   outlineMesh.visible = !state.lowSpecMode;
   outlineMesh.bind(skeleton, skinnedMesh.bindMatrix);
 
+  const baseScale = 2.65;
+  const baseRotY = -Math.PI / 2;
   const glbGroup = new THREE.Group();
-  glbGroup.rotation.y = -Math.PI / 2;
-  glbGroup.scale.setScalar(2.65);
+  glbGroup.rotation.y = baseRotY;
+  glbGroup.scale.setScalar(baseScale);
 
   for (let i = 0; i < parsed.sceneRootNodes.length; i++) {
     const rootNode = nodeObjects[parsed.sceneRootNodes[i]];
@@ -377,12 +379,41 @@ export function instantiateRiggedCharacter(template, { team, role, gradientMap, 
     };
   }
 
+  // Mesurer précisément la surface dos/poitrine du maillot en espace personnage
+  const midY = 1.74;
+  let backZ = -0.15;
+  let frontZ = 0.18;
+  let minFound = Infinity;
+  let maxFound = -Infinity;
+  const tmpV = new THREE.Vector3();
+  const posArr = parsed.positions;
+  for (let i = 0; i < posArr.length; i += 3) {
+    tmpV.set(posArr[i], posArr[i + 1], posArr[i + 2]).applyMatrix4(glbGroup.matrixWorld);
+    if (tmpV.y >= 1.56 && tmpV.y <= 1.90 && Math.abs(tmpV.x) < 0.16) {
+      if (tmpV.z < minFound) minFound = tmpV.z;
+      if (tmpV.z > maxFound) maxFound = tmpV.z;
+    }
+  }
+  if (Number.isFinite(minFound)) backZ = minFound;
+  if (Number.isFinite(maxFound)) frontZ = maxFound;
+
+  // Ancrage 1:1 en espace personnage attaché à Spine2 pour que les écussons suivent le torse
+  const torsoAnchor = new THREE.Group();
+  torsoAnchor.position.set(0, midY, 0);
+  torsoAnchor.updateMatrixWorld(true);
+  const spine2Bone = boneTable.Spine2 ? boneTable.Spine2.bone : glbGroup;
+  spine2Bone.attach(torsoAnchor);
+
   return {
     glbGroup,
     skinnedMesh,
     outlineMesh,
     outlineMat,
     toonMat,
-    bones: boneTable
+    bones: boneTable,
+    torsoAnchor,
+    torsoMetrics: { backZ, frontZ, midY },
+    baseScale,
+    baseRotY
   };
 }

@@ -1,7 +1,8 @@
-import { ctx } from '../state.js';
+import { state, ctx } from '../state.js';
 import { scene, players, spawnParticles } from '../render3d.js';
 import { distSqPointToSegment2D } from '../world.js';
 import {
+  LEAF_ULT_CHANNEL_DURATION,
   LEAF_ULT_SPRINT_DURATION,
   LEAF_ULT_SPEED_MULT,
   LEAF_ULT_GROW_DELAY,
@@ -15,6 +16,7 @@ import {
   createLeafWallRecord,
   growLeafWallMesh
 } from './leaf_mesh.js';
+import { updateUltHudWidget } from './hud_widget.js';
 
 export function spawnLeafWallUltimate(caster, aimAngle = null) {
   const evolved = hasPlayerUltEvo(caster);
@@ -25,7 +27,12 @@ export function spawnLeafWallUltimate(caster, aimAngle = null) {
     caster.facingAngle = aimAngle;
   }
 
-  caster.leafUltTimer = sprintDur;
+  caster.dashTimer = 0;
+  caster.slideGlideTimer = 0;
+  caster.padBoostTimer = 0;
+  caster.vel.set(0, 0, 0);
+  caster.leafChannelTimer = LEAF_ULT_CHANNEL_DURATION;
+  caster.leafUltTimer = 0;
   caster.leafUltMaxDuration = sprintDur;
   caster.leafUltSpeedMult = speedMult;
 
@@ -33,22 +40,56 @@ export function spawnLeafWallUltimate(caster, aimAngle = null) {
   if (typeof aimAngle === 'number' && Number.isFinite(aimAngle)) {
     wall.aimAngle = aimAngle;
   }
-  plantLeafSproutNode(wall, caster.pos.x, caster.pos.y, caster.pos.z);
-  spawnParticles(caster.pos, 0x22c55e, 22);
-  spawnParticles(caster.pos, 0x86efac, 14);
-  ctx.api.playSfx?.('ult_leaf_sprint', { pos: caster.pos, evolved, global: true });
+  spawnParticles(caster.pos, 0x92400e, 12);
+  spawnParticles(caster.pos, 0x22c55e, 14);
+  ctx.api.playSfx?.('ult_leaf_channel', { pos: caster.pos, evolved, global: true });
   activeLeafWalls.push(wall);
+}
+
+function stepLeafChanneling(wall, dt) {
+  wall.channelTimer -= dt;
+  const c = wall.caster;
+  const isLocal = c && c.team === state.myTeam && c.role === state.controlledRole;
+  if (!c || c.state !== 'standing' || c.carryingBall) {
+    if (c) c.leafChannelTimer = 0;
+    if (isLocal) updateUltHudWidget();
+    return false;
+  }
+
+  c.leafChannelTimer = Math.max(0, wall.channelTimer);
+  if (isLocal) updateUltHudWidget();
+
+  if (wall.channelTimer > 0) {
+    if (Math.random() < 0.35) {
+      spawnParticles(c.pos, Math.random() < 0.45 ? 0x92400e : 0x4ade80, 1);
+    }
+    return true;
+  }
+
+  wall.phase = 'sprinting';
+  c.leafChannelTimer = 0;
+  c.leafUltTimer = wall.sprintMaxDuration;
+  plantLeafSproutNode(wall, c.pos.x, c.pos.y, c.pos.z);
+  spawnParticles(c.pos, 0x22c55e, 22);
+  spawnParticles(c.pos, 0x86efac, 14);
+  spawnParticles(c.pos, 0x92400e, 10);
+  ctx.api.playSfx?.('ult_leaf_sprint', { pos: c.pos, evolved: wall.evolved, global: true });
+  if (isLocal) updateUltHudWidget();
+  return true;
 }
 
 function stepLeafSprinting(wall, dt) {
   wall.sprintTimer -= dt;
   const c = wall.caster;
+  const isLocal = c && c.team === state.myTeam && c.role === state.controlledRole;
   if (!c || c.state !== 'standing' || c.carryingBall || c.leafUltTimer <= 0 || wall.sprintTimer <= 0) {
     if (c) c.leafUltTimer = 0;
+    if (isLocal) updateUltHudWidget();
     wall.phase = 'germinating';
     wall.growDelayTimer = LEAF_ULT_GROW_DELAY;
     return;
   }
+  if (isLocal) updateUltHudWidget();
 
   const last = wall.nodes[wall.nodes.length - 1];
   const dist = last ? Math.hypot(c.pos.x - last.x, c.pos.z - last.z) : 999;
@@ -114,7 +155,12 @@ function stepLeafGrown(wall, dt) {
 export function updateLeafWalls(dt) {
   for (let i = activeLeafWalls.length - 1; i >= 0; i--) {
     const wall = activeLeafWalls[i];
-    if (wall.phase === 'sprinting') {
+    if (wall.phase === 'channeling') {
+      if (!stepLeafChanneling(wall, dt)) {
+        scene.remove(wall.group);
+        activeLeafWalls.splice(i, 1);
+      }
+    } else if (wall.phase === 'sprinting') {
       stepLeafSprinting(wall, dt);
     } else if (wall.phase === 'germinating') {
       stepLeafGerminating(wall, dt);
